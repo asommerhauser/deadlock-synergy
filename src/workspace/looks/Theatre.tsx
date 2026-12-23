@@ -73,7 +73,7 @@ export function Theatre({ deck, search }: { deck: Deck; search: () => void }) {
   );
 }
 
-function Cast({ deck }: { deck: Deck }) {
+export function Cast({ deck }: { deck: Deck }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {deck.cast.map((slot, i) => {
@@ -91,11 +91,11 @@ function Cast({ deck }: { deck: Deck }) {
   );
 }
 
-function Pill({ on, onClick, title, children }: { on?: boolean; onClick: () => void; title?: string; children: ReactNode }) {
+export function Pill({ on, onClick, title, children }: { on?: boolean; onClick: () => void; title?: string; children: ReactNode }) {
   return <button onClick={onClick} title={title} aria-pressed={on} className={cx("rounded-full px-4 py-2 font-semibold whitespace-nowrap backdrop-blur-md", on ? "bg-white text-black" : "bg-white/15 hover:bg-white/25")}>{children}</button>;
 }
 
-function Build({ deck }: { deck: Deck }) {
+export function Build({ deck }: { deck: Deck }) {
   const { player, held } = useHeld(deck);
   return (
     <div className="ml-auto flex items-center gap-4">

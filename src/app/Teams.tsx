@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { HeroAsset } from "../replay/to-match";
+import { clips } from "../clips/store";
 import { cx } from "../workspace/parts";
 import { assets } from "./backend";
 import { Button, day } from "./Games";
@@ -65,7 +66,7 @@ export function Teams() {
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">{team > 0 && <TeamGames key={team} id={team} failed={setError} />}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4">{team > 0 && <TeamGames key={team} id={team} name={teams.find((t) => t.id === team)?.name ?? ""} failed={setError} />}</div>
     </>
   );
 }
@@ -78,7 +79,7 @@ function Logo({ team, size }: { team: { name: string; image: string | null } | n
   );
 }
 
-function TeamGames({ id, failed }: { id: number; failed: (e: SiteError) => void }) {
+function TeamGames({ id, name, failed }: { id: number; name: string; failed: (e: SiteError) => void }) {
   const [list, setList] = useState<TeamTournament[] | null>(null);
   const [heroes, setHeroes] = useState(new Map<number, HeroAsset>());
   useEffect(() => {
@@ -93,12 +94,12 @@ function TeamGames({ id, failed }: { id: number; failed: (e: SiteError) => void 
   return list.map((t) => (
     <section key={t.id}>
       <h3 className="sticky top-0 z-10 flex justify-between gap-3 bg-[#161719] px-5 py-1.5 font-semibold"><span className="truncate">{t.name}</span><span className="font-normal text-[#8d9298] tabular-nums">{t.games.filter((g) => g.won).length} won, {t.games.filter((g) => !g.won).length} lost</span></h3>
-      {t.games.map((g) => <GameRow key={g.matchId} g={g} heroes={heroes} />)}
+      {t.games.map((g) => <GameRow key={g.matchId} g={g} team={name} heroes={heroes} />)}
     </section>
   ));
 }
 
-function GameRow({ g, heroes }: { g: TournamentGame; heroes: Map<number, HeroAsset> }) {
+function GameRow({ g, team, heroes }: { g: TournamentGame; team: string; heroes: Map<number, HeroAsset> }) {
   const { job } = useLibrary();
   const [there, setThere] = useState<boolean | null>(null);
   const mine = library.has(`${g.matchId}.dem`);
@@ -107,6 +108,12 @@ function GameRow({ g, heroes }: { g: TournamentGame; heroes: Map<number, HeroAss
     if (!mine) void replayThere(g.matchId).then((t) => here && setThere(t));
     return () => void (here = false);
   }, [g.matchId, !mine]);
+  const get = () => {
+    // The game's clips are then listed under both teams.
+    const other = g.opponent?.name ?? "";
+    clips.nameSides(`${g.matchId}.dem`, g.side ? [other, team] : [team, other], true);
+    void library.get(g.matchId);
+  };
   return (
     <div className="flex items-center gap-3 px-5 py-1.5 hover:bg-white/5">
       <Logo team={g.opponent} size={36} />
@@ -123,7 +130,7 @@ function GameRow({ g, heroes }: { g: TournamentGame; heroes: Map<number, HeroAss
       <span className="w-24 text-right">
         {there === false && !mine
           ? <span className="text-[#8d9298]" title="Valve never made one, or has deleted it. It keeps them for a few weeks.">No replay</span>
-          : <Button disabled={!!job} onClick={() => void library.get(g.matchId)}>{mine ? "Open" : "Download"}</Button>}
+          : <Button disabled={!!job} onClick={get}>{mine ? "Open" : "Download"}</Button>}
       </span>
     </div>
   );

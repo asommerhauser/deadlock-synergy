@@ -33,6 +33,10 @@ export class Deck {
   /** The frame on screen. */
   shown = 0;
   length = 0;
+  /** Over the speed of every stretch, without touching the edit. */
+  rate = 1;
+  /** Called when the edit has played to its end. Never when it loops. */
+  onEnd: (() => void) | null = null;
   error: string | null = null;
   /** One per view. */
   colours: string[] = Array<string>(VIEWS).fill("#fff");
@@ -56,9 +60,9 @@ export class Deck {
   /** Goes up each time a moment is opened, the same one again included. */
   opens = 0;
 
-  constructor(readonly match: Match, readonly work: Work) {
+  constructor(readonly match: Match, readonly work: Work, moment?: Moment) {
     const big = [...match.moments].sort((a, b) => b.size - a.size || b.people.length - a.people.length);
-    this.moment = big[0]!;
+    this.moment = moment ?? big[0]!;
     this.open(this.moment);
   }
 
@@ -244,7 +248,7 @@ export class Deck {
     const video = this.hasVideo;
     if (video) this.settle();
     if (this.playing && this.want === null && this.inflight === null) {
-      this.pos += (ms / 1000) * FPS * this.stretch.speed;
+      this.pos += (ms / 1000) * FPS * this.stretch.speed * this.rate;
       let n = Math.floor(this.pos);
       if (n >= this.stretch.to || !this.stretch.on) n = this.onward(n);
       if (n >= 0 && video) {
@@ -270,6 +274,7 @@ export class Deck {
     else {
       this.playing = false;
       this.changed();
+      this.onEnd?.();
     }
     return -1;
   }

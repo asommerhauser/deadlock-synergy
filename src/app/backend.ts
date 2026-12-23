@@ -1,4 +1,5 @@
 import { Channel, convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Assets } from "../replay/to-match";
 import { VERSION } from "../replay/version";
 import type { Match } from "../workspace/match";
@@ -64,6 +65,11 @@ export async function loadParsed(file: string): Promise<Match | null> {
   const bytes = await invoke<ArrayBuffer>("load_parsed", { file, version: VERSION });
   return bytes.byteLength ? (JSON.parse(new TextDecoder().decode(bytes)) as Match) : null;
 }
+/** Games read before whose replay has been deleted since. They still open. */
+export const gamesWithoutReplay = () => invoke<string[]>("games_without_replay", { version: VERSION });
+export const loadKept = (name: "clips" | "found") => invoke<string | null>("load_kept", { name });
+export const saveKept = (name: "clips" | "found", json: string) => invoke<void>("save_kept", { name, json });
+export const setFullscreen = (on: boolean) => getCurrentWindow().setFullscreen(on);
 export const saveParsed = (file: string, json: string) => invoke<void>("save_parsed", { file, version: VERSION, json });
 
 /** The notes and cuts made on a replay before. */

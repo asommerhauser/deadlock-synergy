@@ -6,6 +6,8 @@ import { CoachBoard, coachBoard } from "./looks/CoachBoard";
 import { CuttingRoom, cuttingRoom } from "./looks/CuttingRoom";
 import { Theatre, theatre } from "./looks/Theatre";
 import { clock } from "./match";
+import { foundOf } from "../clips/store";
+import { AddMenu } from "../clips/ui";
 import { cx, findMoments, KindMark, TEAM_COLOUR } from "./parts";
 
 // Three looks for the workspace, chosen in the app's bar until one is picked for good.
@@ -41,7 +43,7 @@ export function Workspace({ deck, file, bar }: { deck: Deck; file: string; bar: 
       }
       const el = e.target as HTMLElement;
       // The map has keys of its own.
-      if (search || map || el.closest("input, textarea, select")) return;
+      if (search || map || el.closest("input, textarea, select, [role=dialog]")) return;
       if (e.ctrlKey) {
         if (k === "z") e.shiftKey ? deck.redo() : deck.undo();
         else if (k === "y") deck.redo();
@@ -87,6 +89,7 @@ export function Workspace({ deck, file, bar }: { deck: Deck; file: string; bar: 
         <BarButton on={map} onClick={() => { if (deck.playing) deck.toggle(); setMap(true); }} title="The whole match on the map, as in the scrim manager">Map</BarButton>
         <span className="ml-auto flex items-center gap-3">
           {deck.error}
+          <AddMenu list={[foundOf(deck.match, file, deck.moment)]} title="Put this moment in a folder or a presentation" className="rounded bg-white/15 px-2.5 py-1 whitespace-nowrap hover:bg-white/25">Add clip to</AddMenu>
           <PlayDemo file={file} />
         </span>
       </Bar>

@@ -64,7 +64,7 @@ export function ItemTile({ deck, id, size, round = 3 }: { deck: Deck; id: number
   );
 }
 
-export function Portrait({ player, size, colour, round = 999 }: { player: Player; size: number; colour?: string; round?: number }) {
+export function Portrait({ player, size, colour, round = 999 }: { player: Pick<Player, "portrait" | "team">; size: number; colour?: string; round?: number }) {
   return (
     <span className="block shrink-0 overflow-hidden" style={{ width: size, height: size, borderRadius: round, background: colour ?? TEAM_COLOUR[player.team] }}>
       <img src={player.portrait} alt="" className="size-full object-cover" />

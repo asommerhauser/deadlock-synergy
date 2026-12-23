@@ -4,7 +4,7 @@ A Windows app for Deadlock. Clip a moment from a replay, get every player's view
 
 Everything runs and stays on your PC. Nothing is uploaded. Signing in to outeranomaly.gg is optional, and only lists its teams' tournament games.
 
-Status: draft, 2026-12-23. Decided: Tauri, with React, TypeScript and CSS for the interface. Built so far: the games screen (download a replay, read it, open it), and three looks for the workspace over a real match, without video. Nothing else here is decided or built. It replaces `docs/CLIPS_SPEC.md` in deadlock-scrim-manager, which put half of this on the site.
+Status: draft, 2026-12-23. Decided: Tauri, with React, TypeScript and CSS for the interface. Built so far: the games screen (download a replay, read it, open it), three looks for the workspace over a real match, the clips screen, and presentations, all without video. Nothing else here is decided or built. It replaces `docs/CLIPS_SPEC.md` in deadlock-scrim-manager, which put half of this on the site.
 
 ## What you can do
 
@@ -13,7 +13,7 @@ Status: draft, 2026-12-23. Decided: Tauri, with React, TypeScript and CSS for th
 3. The app records each player's view from the replay.
 4. Watch one view, or two to four side by side. Switch player without losing your place.
 5. Edit: split, drop parts, choose the view and speed of each part.
-6. Title it, tag it, and put it in a playlist.
+6. Title it, tag it, and put it in folders and presentations.
 7. Search every clip by player, hero, team, opponent, kind of moment, tag and result.
 8. Export it, 16:9 or vertical. The vertical one fills in the tournament, title, player, items and map by itself.
 
@@ -26,6 +26,23 @@ Status: draft, 2026-12-23. Decided: Tauri, with React, TypeScript and CSS for th
 
 The videos are never changed. An edit is only the list, so it is instant, can be undone, and one clip can have several edits. A clip can exist with no video: it then plays on the map, and it outlives the replay.
 
+## Clips and presentations
+
+The Clips screen lists the moments of every game that was read, tagged by kind, multikill, objective, player, hero, team, winner and game. Tags of one group widen the list and tags of different groups narrow it. Naming, tagging or filing a moment saves it. Folders can sit in sections, and a clip can be in several.
+
+A presentation is slides in an order: clips from any games, and slides of only text. A slide's title and notes can differ from its clip's. Presenting is full screen and changes nothing in the clips.
+
+| Key | While presenting |
+|---|---|
+| Right, Page Down, Enter | Next slide |
+| Left, Page Up, Backspace | Previous slide |
+| Space, R | Play or pause, start again |
+| Comma, full stop | A tenth of a second back or on |
+| J, L | Slower, faster |
+| 1 to 9 | Another player's view |
+| M, N, Z, F | All slides, notes, whole map, full screen |
+| Esc | End |
+
 ## How it's built
 
 | Part | Built with |
@@ -34,7 +51,7 @@ The videos are never changed. An edit is only the list, so it is instant, can be
 | Interface | React, TypeScript, Tailwind CSS. Video, map and timeline are drawn on canvas, outside React |
 | Controlling Deadlock, recording, files | Rust |
 | Reading replays | The site's existing TypeScript parser, run in the background |
-| Library, tags, search | SQLite file |
+| Library, tags, search | Two JSON files in the app's data folder: `clips.json` is yours (saved clips, folders, tags, presentations), `found.json` lists every read game's moments and can be made again |
 | Notes and cuts | A JSON file for each replay, in the app's data folder under `work` |
 | Playback, editing, vertical preview | TypeScript, video decoded on the graphics card |
 | Export | Drawn by the same code as the preview, encoded on the graphics card |

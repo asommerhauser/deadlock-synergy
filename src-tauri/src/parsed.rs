@@ -17,6 +17,27 @@ pub fn path(app: &tauri::AppHandle, file: &str, version: u32) -> Result<PathBuf,
   Ok(dir.join(format!("{file}.{size}.{modified}.{version}.json")))
 }
 
+/// The games read by this version whose replay is gone: a name, and where what was read of it is. Clips outlive replays.
+fn without_replay(app: &tauri::AppHandle, version: u32) -> Vec<(String, PathBuf)> {
+  let Ok(dir) = app.path().app_local_data_dir() else { return vec![] };
+  let end = format!(".{version}.json");
+  let mut out = vec![];
+  for entry in fs::read_dir(dir.join("parsed")).into_iter().flatten().flatten() {
+    let name = entry.file_name().to_string_lossy().into_owned();
+    // {file}.{size}.{modified}.{version}.json
+    let Some(file) = name.strip_suffix(&end).and_then(|n| n.rsplitn(3, '.').nth(2)) else { continue };
+    if replay_path(file).is_ok_and(|p| !p.exists()) {
+      out.push((file.to_string(), entry.path()));
+    }
+  }
+  out
+}
+
+#[tauri::command]
+pub async fn games_without_replay(app: tauri::AppHandle, version: u32) -> Result<Vec<String>, String> {
+  Ok(without_replay(&app, version).into_iter().map(|(file, _)| file).collect())
+}
+
 /// Writes a file whole or not at all.
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
   fs::create_dir_all(path.parent().unwrap_or(path))?;
@@ -28,7 +49,13 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// The saved match, or nothing when this replay hasn't been read.
 #[tauri::command]
 pub async fn load_parsed(app: tauri::AppHandle, file: String, version: u32) -> Result<Response, String> {
-  let path = path(&app, &file, version)?;
+  let path = match replay_path(&file)?.exists() {
+    true => path(&app, &file, version)?,
+    false => match without_replay(&app, version).into_iter().find(|(name, _)| *name == file) {
+      Some((_, path)) => path,
+      None => return Ok(Response::new(vec![])),
+    },
+  };
   match fs::read(&path) {
     Ok(bytes) => Ok(Response::new(bytes)),
     Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Response::new(vec![])),

@@ -34,6 +34,8 @@ export interface TournamentGame {
   startedAt: number;
   seconds: number;
   won: boolean;
+  /** The team's side: 0 Hidden King, 1 Archmother. */
+  side: 0 | 1;
   /** Null when the other side isn't a team on the site. */
   opponent: { name: string; image: string | null } | null;
   /** The heroes the team played. */
@@ -76,7 +78,7 @@ export async function tournamentGames(teamId: number): Promise<TeamTournament[]>
     return parent ? `${fullName(parent)}, ${t.name}` : t.name;
   };
   const played = games.map((g): TournamentGame => ({
-    matchId: g.game_id, startedAt: Date.parse(g.started_at), seconds: g.duration_s, won: g.won === 1,
+    matchId: g.game_id, startedAt: Date.parse(g.started_at), seconds: g.duration_s, won: g.won === 1, side: g.side === 1 ? 1 : 0,
     opponent: g.opponent === null ? null : (teams[g.opponent] ?? null),
     heroes: g.players.filter((p) => p.team === g.side).map((p) => p.hero_id),
   })).sort((a, b) => b.startedAt - a.startedAt);

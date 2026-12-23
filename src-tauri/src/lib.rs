@@ -1,4 +1,5 @@
 mod api;
+mod kept;
 mod parsed;
 mod replays;
 mod site;
@@ -20,6 +21,9 @@ pub fn run() {
       api::assets,
       api::find_players,
       api::player_matches,
+      kept::load_kept,
+      kept::save_kept,
+      parsed::games_without_replay,
       parsed::load_parsed,
       parsed::save_parsed,
       replays::cancel_download,

@@ -36,5 +36,5 @@ export function saveNow(failed: (e: unknown) => void = () => {}): Promise<void> 
   }));
 }
 
-/** The window closes once this is done. */
-export const saveOnClose = () => getCurrentWindow().onCloseRequested(() => Promise.race([saveNow(), new Promise<void>((r) => setTimeout(r, CLOSING))]));
+/** The window closes once this is done, and `also`. */
+export const saveOnClose = (also: () => Promise<void>) => getCurrentWindow().onCloseRequested(() => Promise.race([Promise.all([saveNow(), also()]).then(() => {}), new Promise<void>((r) => setTimeout(r, CLOSING))]));
