@@ -1,6 +1,6 @@
 import type { Kind, Moment, Multikill } from "../workspace/match";
 import { laneName } from "./site/lanes";
-import { undelta, type GameState, type GsTeam } from "./site/game-state";
+import { GS_SOURCES, undelta, type GameState, type GsTeam } from "./site/game-state";
 import { rotations } from "./site/rotations";
 
 // The moments of a match, one for each thing that happened. Deaths close in time and place are one fight, and what
@@ -136,20 +136,23 @@ export function findMoments(s: GameState, sideNames: readonly [string, string], 
   // ---- the rift: it is announced, then stands open until a side has cashed it in, which pays that whole side at once
   interface Rift { x: number; y: number; from: number; open: number; to: number; taker: GsTeam | null }
   const rifts: Rift[] = [];
+  const KILL = GS_SOURCES.indexOf("kill");
   const riftObjects = s.objects.filter((o) => o.kind === "rift");
   for (const o of riftObjects) {
     if (!o.sub?.includes("cashin")) continue;
     for (const [open, gone] of o.lives) {
       const call = riftObjects.flatMap((q) => (q !== o && Math.hypot(q.x - o.x, q.y - o.y) < 500 ? q.lives : [])).find(([, b]) => b !== null && Math.abs(b - open) < 3 * tps);
       const end = gone ?? s.last;
+      // The most a side was paid at once, the same to two of them or more: a tower can fall and pay the other side in
+      // the same seconds, but less. Souls for a kill are shared out too, and are no part of it.
       const paid = [0, 1].map((team) => {
         const by = new Map<number, Set<number>>();
         s.players.forEach((p, i) => {
-          if (p.team === team) for (const [t, n] of p.gains) if (n >= 150 && t >= end - 6 * tps && t <= end - 2 * tps) for (const k of [n, n + 1]) by.set(k, (by.get(k) ?? new Set()).add(i));
+          if (p.team === team) for (const [t, n, source] of p.gains) if (n >= 150 && source !== KILL && t >= end - 6 * tps && t <= end - 2 * tps) for (const k of [n, n + 1]) by.set(k, (by.get(k) ?? new Set()).add(i));
         });
-        return Math.max(0, ...[...by.values()].map((v) => v.size));
+        return Math.max(0, ...[...by].map(([n, v]) => (v.size > 1 ? v.size * n : 0)));
       });
-      const taker = gone === null || Math.max(...paid) < 2 || paid[0] === paid[1] ? null : paid[0]! > paid[1]! ? 0 : 1;
+      const taker = gone === null || paid[0] === paid[1] ? null : paid[0]! > paid[1]! ? 0 : 1;
       rifts.push({ x: o.x, y: o.y, from: call?.[0] ?? open, open, to: taker === null ? end : end - 3 * tps, taker });
     }
   }
@@ -245,8 +248,10 @@ export function findMoments(s: GameState, sideNames: readonly [string, string], 
       continue;
     }
     const sides = uniq(p.map((b) => b.by)).map(teamOf);
-    const one = new Set(sides).size === 1 ? sides[0]! : null;
-    alone({ kind: "buff", title: p.length === 1 ? sayOne(p[0]!) : one !== null ? `${sideNames[one]} takes both bridge buffs` : "Bridge buffs, one each", note: p.length === 1 ? undefined : say, team: one, size: 1, from, to: end + 4 * tps, people: setUp });
+    // With a taker unknown it can't be said whose they were.
+    const known = p.every((b) => b.by >= 0);
+    const one = known && new Set(sides).size === 1 ? sides[0]! : null;
+    alone({ kind: "buff", title: p.length === 1 ? sayOne(p[0]!) : one !== null ? `${sideNames[one]} takes both bridge buffs` : known ? "Bridge buffs, one each" : "Bridge buffs taken", note: p.length === 1 ? undefined : say, team: one, size: 1, from, to: end + 4 * tps, people: setUp });
   }
 
   // ---- objectives

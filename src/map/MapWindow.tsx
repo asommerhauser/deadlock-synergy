@@ -9,7 +9,7 @@ export function MapWindow({ deck, file }: { deck: Deck; file: string }) {
   const id = match.id === null ? file : String(match.id);
   return (
     <div className="site flex h-full flex-col bg-background text-foreground">
-      <MapViewer key={id} state={mapState(match)} id={id} at={deck.tick} moments={match.moments} moment={deck.moment} onMoment={(m) => deck.open(m)} />
+      <MapViewer key={id} state={mapState(match)} id={id} at={deck.tick} moments={match.moments} moment={deck.moment} opens={deck.opens} onMoment={(m) => deck.open(m)} />
     </div>
   );
 }

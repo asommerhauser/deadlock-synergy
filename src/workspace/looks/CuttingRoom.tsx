@@ -156,8 +156,8 @@ function Timeline({ deck }: { deck: Deck }) {
         ))}
         <Playhead deck={deck} of={(_, n) => n / deck.length} className="top-0 bottom-0 z-10"><span className="absolute -left-[5px] bottom-0 border-x-[5px] border-t-8 border-x-transparent border-t-[#e5604d]" /></Playhead>
       </div>
-      {/* About six tracks, and the rest by scrolling. */}
-      <div className="col-span-2 grid max-h-[188px] grid-cols-subgrid overflow-y-auto">
+      {/* About six tracks, and the rest by scrolling. No scrollbar: it would make the tracks narrower than the ruler over them. */}
+      <div className="col-span-2 grid max-h-[188px] grid-cols-subgrid overflow-y-auto [scrollbar-width:none]">
       <div className="pb-2">
         {deck.cast.map((slot, i) => (
           <button key={slot} onClick={() => deck.pick(i)} className="flex h-[30px] w-full items-center gap-2 px-2.5 hover:bg-white/5">

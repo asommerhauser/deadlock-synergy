@@ -20,6 +20,13 @@ const MIN_STRETCH = 6;
 /** A view for each player who had a part in the moment: a whole match of them at most. */
 export const VIEWS = 12;
 
+/** What was done to a match's moments, by moment ID. Small, so it outlives the match it was done to. */
+export interface Work {
+  edits: Map<number, Stretch[]>;
+  notes: Map<number, string>;
+}
+export const newWork = (): Work => ({ edits: new Map(), notes: new Map() });
+
 type Surface = { canvas: HTMLCanvasElement; show: "program" | number };
 
 export class Deck {
@@ -52,9 +59,10 @@ export class Deck {
   private retry = 0;
   private before = 0;
   private raf = 0;
-  private edits = new Map<number, Stretch[]>();
+  /** Goes up each time a moment is opened, the same one again included. */
+  opens = 0;
 
-  constructor(readonly match: Match) {
+  constructor(readonly match: Match, readonly work: Work) {
     const big = [...match.moments].sort((a, b) => b.size - a.size || b.people.length - a.people.length);
     this.moment = big[0]!;
     this.open(this.moment);
@@ -117,10 +125,10 @@ export class Deck {
   // Moving
 
   open(m: Moment) {
-    if (this.edit.length) this.edits.set(this.moment.id, this.edit);
+    this.opens++;
     this.moment = m;
     this.length = Math.round(((m.to - m.from) / this.match.tps) * FPS);
-    this.edit = this.edits.get(m.id) ?? [{ from: 0, to: this.length, view: 0, speed: 1, on: true }];
+    this.edit = this.work.edits.get(m.id) ?? [{ from: 0, to: this.length, view: 0, speed: 1, on: true }];
     this.undos = [];
     this.redos = [];
     this.playing = false;
@@ -157,25 +165,27 @@ export class Deck {
 
   // Editing. Every change replaces the list, so undo is the list before it.
 
+  private put(next: Stretch[]) {
+    this.edit = next;
+    this.work.edits.set(this.moment.id, next);
+    this.changed();
+  }
   private set(next: Stretch[]) {
     this.undos.push(this.edit);
     this.redos = [];
-    this.edit = next;
-    this.changed();
+    this.put(next);
   }
   undo() {
     const last = this.undos.pop();
     if (!last) return;
     this.redos.push(this.edit);
-    this.edit = last;
-    this.changed();
+    this.put(last);
   }
   redo() {
     const next = this.redos.pop();
     if (!next) return;
     this.undos.push(this.edit);
-    this.edit = next;
-    this.changed();
+    this.put(next);
   }
   get canUndo() {
     return this.undos.length > 0;
@@ -202,10 +212,7 @@ export class Deck {
     const f = Math.round(Math.max(a.from + MIN_STRETCH, Math.min(b.to - MIN_STRETCH, frame)));
     const next = this.edit.map((s, k) => (k === i ? { ...s, to: f } : k === i + 1 ? { ...s, from: f } : s));
     if (first) this.set(next);
-    else {
-      this.edit = next;
-      this.changed();
-    }
+    else this.put(next);
   }
   /** Drops everything before the playhead, or after it. */
   trim(side: "start" | "end") {

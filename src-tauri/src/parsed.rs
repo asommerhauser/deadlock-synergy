@@ -10,7 +10,8 @@ use tauri::ipc::Response;
 
 use crate::replays::{replay_path, stamp};
 
-pub fn path(app: &tauri::AppHandle, file: &str, version: &str) -> Result<PathBuf, String> {
+/// The version is a number, so nothing from the page but a checked file name goes into the path.
+pub fn path(app: &tauri::AppHandle, file: &str, version: u32) -> Result<PathBuf, String> {
   let (size, modified) = stamp(&replay_path(file)?).map_err(|e| format!("Can't open {file}: {e}"))?;
   let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("parsed");
   Ok(dir.join(format!("{file}.{size}.{modified}.{version}.json")))
@@ -26,8 +27,8 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 /// The saved match, or nothing when this replay hasn't been read.
 #[tauri::command]
-pub async fn load_parsed(app: tauri::AppHandle, file: String, version: String) -> Result<Response, String> {
-  let path = path(&app, &file, &version)?;
+pub async fn load_parsed(app: tauri::AppHandle, file: String, version: u32) -> Result<Response, String> {
+  let path = path(&app, &file, version)?;
   match fs::read(&path) {
     Ok(bytes) => Ok(Response::new(bytes)),
     Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Response::new(vec![])),
@@ -36,8 +37,8 @@ pub async fn load_parsed(app: tauri::AppHandle, file: String, version: String) -
 }
 
 #[tauri::command]
-pub async fn save_parsed(app: tauri::AppHandle, file: String, version: String, json: String) -> Result<(), String> {
-  let path = path(&app, &file, &version)?;
+pub async fn save_parsed(app: tauri::AppHandle, file: String, version: u32, json: String) -> Result<(), String> {
+  let path = path(&app, &file, version)?;
   write(&path, json.as_bytes()).map_err(|e| format!("Couldn't save the result, so this replay will be read again next time: {e}"))?;
   // Those of the same replay from an earlier parser, or before the file changed.
   let old = format!("{file}.");

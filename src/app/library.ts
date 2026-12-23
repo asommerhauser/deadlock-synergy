@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Answer, Ask } from "../replay/worker";
-import { Deck } from "../workspace/deck";
+import { Deck, newWork, type Work } from "../workspace/deck";
 import type { Match } from "../workspace/match";
 import { assets, cancelDownload, downloadReplay, listReplays, loadParsed, replayUrl, saveParsed, type Downloaded, type Replay } from "./backend";
 
@@ -21,6 +21,9 @@ export interface Open {
   deck: Deck | null;
 }
 
+/** Matches kept open at once. An older one is opened again from what was saved of it. */
+const OPEN = 3;
+
 export const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
 class Library {
@@ -31,7 +34,10 @@ class Library {
   open: Open | null = null;
   screen: "games" | "workspace" = "games";
 
+  /** The latest last. */
   private opened = new Map<string, Open>();
+  /** Cuts and notes, kept when their match is let go. */
+  private work = new Map<string, Work>();
   private stop: (() => void) | null = null;
   private listeners = new Set<() => void>();
   private version = 0;
@@ -114,15 +120,26 @@ class Library {
       }
       // Fetched ahead, so a purchase or a switch of player shows its pictures at once.
       for (const url of [...Object.values(match.items).map((i) => i.image), ...match.players.map((p) => p.portrait)]) if (url) new Image().src = url;
-      open = { file, match, deck: match.moments.length ? new Deck(match) : null };
-      this.opened.set(key, open);
+      open = { file, match, deck: match.moments.length ? new Deck(match, this.workOn(key)) : null };
     }
+    this.opened.delete(key);
+    this.opened.set(key, open);
     const text = times.join(" ");
     if (this.screen === "games") {
       this.open = open;
       this.screen = "workspace";
       if (text) this.note = { text: `${file}: ${text}`, bad: false };
     } else this.note = { text: `${file} is ready. ${text}`, bad: false, file };
+    for (const [k, o] of this.opened) {
+      if (this.opened.size <= OPEN) break;
+      if (o !== this.open && o !== open) this.opened.delete(k);
+    }
+  }
+
+  private workOn(key: string): Work {
+    let work = this.work.get(key);
+    if (!work) this.work.set(key, (work = newWork()));
+    return work;
   }
 
   private async parse(file: string, size: number): Promise<string> {

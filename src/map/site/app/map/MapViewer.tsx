@@ -111,7 +111,10 @@ function usePlayback(state: MapState, at: number) {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName) && e.key === " ") return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      // What is typed in a field, or done in the search over the map, isn't the map's. A tick box has no use for the arrows.
+      if (el?.closest("dialog, textarea, select, input:not([type=checkbox])")) return;
+      if (e.key === " " && el && /^(INPUT|BUTTON)$/.test(el.tagName)) return;
       if (e.key === " ") {
         e.preventDefault();
         toggle();
@@ -127,7 +130,7 @@ function usePlayback(state: MapState, at: number) {
   return { tick, start, shown, playing, speed, setSpeed, seek, toggle };
 }
 
-export function MapViewer({ state, id, at, moments, moment, onMoment }: {
+export function MapViewer({ state, id, at, moments, moment, opens, onMoment }: {
   state: MapState;
   /** What its drawing is kept under. */
   id: string;
@@ -136,6 +139,8 @@ export function MapViewer({ state, id, at, moments, moment, onMoment }: {
   moments: Moment[];
   /** The highlight that is open: only its players stand out while it is on. */
   moment: Moment;
+  /** Goes up each time a highlight is opened, the same one again included. */
+  opens: number;
   onMoment: (m: Moment) => void;
 }) {
   const heroes = useHeroes();
@@ -178,10 +183,10 @@ export function MapViewer({ state, id, at, moments, moment, onMoment }: {
     setView("map");
   };
   // Opened from the search too, which knows nothing of the map.
-  const opened = useRef(moment);
+  const opened = useRef(opens);
   useEffect(() => {
-    if (opened.current === moment) return;
-    opened.current = moment;
+    if (opened.current === opens) return;
+    opened.current = opens;
     go(moment);
   });
   const t = play.shown;

@@ -23,6 +23,8 @@ use zstd::stream::raw::{Decoder, InBuffer, Operation, OutBuffer};
 use crate::api;
 
 const FOLDER: &str = r"C:\Program Files (x86)\Steam\steamapps\common\Deadlock\game\citadel\replays";
+/// The biggest .dem that is unpacked. An hour-long match is well under 1 GB; without an end to it a bad file could fill the disk.
+const MOST: u64 = 4 << 30;
 const STAMP: &[u8] = b"PBDEMS2\0";
 const NO_REPLAY: &str = "Valve has no replay of this game. Some games never get one, a game that just ended may not have it yet, and Valve deletes them after a few weeks.";
 
@@ -51,7 +53,7 @@ pub struct Replay {
 }
 
 #[tauri::command]
-pub async fn list_replays(app: tauri::AppHandle, version: String) -> Result<Vec<Replay>, String> {
+pub async fn list_replays(app: tauri::AppHandle, version: u32) -> Result<Vec<Replay>, String> {
   let entries = fs::read_dir(FOLDER).map_err(|e| format!("Can't open the replays folder, {FOLDER}: {e}"))?;
   let mut out = vec![];
   for entry in entries.flatten() {
@@ -61,7 +63,7 @@ pub async fn list_replays(app: tauri::AppHandle, version: String) -> Result<Vec<
       continue;
     }
     let Ok((size, modified)) = stamp(&path) else { continue };
-    let parsed = crate::parsed::path(&app, &file, &version).is_ok_and(|p| p.is_file());
+    let parsed = crate::parsed::path(&app, &file, version).is_ok_and(|p| p.is_file());
     out.push(Replay { file, size, modified, parsed });
   }
   out.sort_by_key(|r| std::cmp::Reverse(r.modified));
@@ -218,6 +220,9 @@ async fn download(http: api::Http, match_id: u64, on_progress: Channel<Progress>
         return Err("What Valve sent isn't a replay.".into());
       }
       size += bytes.len() as u64;
+      if size > MOST {
+        return Err("What Valve sent is far too big for a replay, so the download was stopped.".into());
+      }
       let full = bytes.len() == 1 << 20;
       part.write(bytes)?;
       // The frame is over when nothing is left to come.
