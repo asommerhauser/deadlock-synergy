@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test-media/
+test-results/
+src-tauri/target/
+.claude/settings.local.json
+src-tauri/gen/schemas/
