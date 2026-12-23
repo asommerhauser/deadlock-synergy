@@ -2,6 +2,7 @@ mod api;
 mod parsed;
 mod replays;
 mod site;
+mod work;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -30,6 +31,8 @@ pub fn run() {
       site::site_team_games,
       site::site_teams,
       site::site_tournaments,
+      work::load_work,
+      work::save_work,
     ])
     .setup(|app| {
       replays::sweep();

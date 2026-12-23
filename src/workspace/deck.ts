@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { FPS, View } from "../player/view";
 import { clock, type Match, type Moment } from "./match";
+import type { Work } from "./work";
 
 // The one clock behind every look: it plays the edit, and the video, map, items and timelines all follow it.
 // It lives outside React. React is told when a choice changes; anything that moves every frame uses useFrame.
@@ -19,13 +20,6 @@ export const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2];
 const MIN_STRETCH = 6;
 /** A view for each player who had a part in the moment: a whole match of them at most. */
 export const VIEWS = 12;
-
-/** What was done to a match's moments, by moment ID. Small, so it outlives the match it was done to. */
-export interface Work {
-  edits: Map<number, Stretch[]>;
-  notes: Map<number, string>;
-}
-export const newWork = (): Work => ({ edits: new Map(), notes: new Map() });
 
 type Surface = { canvas: HTMLCanvasElement; show: "program" | number };
 
@@ -128,7 +122,7 @@ export class Deck {
     this.opens++;
     this.moment = m;
     this.length = Math.round(((m.to - m.from) / this.match.tps) * FPS);
-    this.edit = this.work.edits.get(m.id) ?? [{ from: 0, to: this.length, view: 0, speed: 1, on: true }];
+    this.edit = this.work.cut(m) ?? [{ from: 0, to: this.length, view: 0, speed: 1, on: true }];
     this.undos = [];
     this.redos = [];
     this.playing = false;
@@ -167,7 +161,7 @@ export class Deck {
 
   private put(next: Stretch[]) {
     this.edit = next;
-    this.work.edits.set(this.moment.id, next);
+    this.work.setCut(this.moment, next);
     this.changed();
   }
   private set(next: Stretch[]) {

@@ -5,6 +5,7 @@ import { inApp } from "./backend";
 import { Bar, BarButton, PlayDemo } from "./Bar";
 import { Games } from "./Games";
 import { jobText, library, useLibrary } from "./library";
+import { saveOnClose } from "./saver";
 
 export function App() {
   const { open, screen } = useLibrary();
@@ -14,7 +15,11 @@ export function App() {
     // Replays come and go in Deadlock and in Explorer too.
     const again = () => void library.refresh();
     addEventListener("focus", again);
-    return () => removeEventListener("focus", again);
+    const closing = saveOnClose();
+    return () => {
+      removeEventListener("focus", again);
+      void closing.then((stop) => stop());
+    };
   }, []);
   if (!inApp) return <p className="p-6">This needs the app, to reach your replays folder. Start it with: npm run app</p>;
 

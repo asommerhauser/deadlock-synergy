@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from "react";
 import type { Answer, Ask } from "../replay/worker";
-import { Deck, newWork, type Work } from "../workspace/deck";
+import { Deck } from "../workspace/deck";
 import type { Match } from "../workspace/match";
-import { assets, cancelDownload, downloadReplay, listReplays, loadParsed, replayUrl, saveParsed, type Downloaded, type Replay } from "./backend";
+import { Work } from "../workspace/work";
+import { assets, cancelDownload, downloadReplay, listReplays, loadParsed, loadWork, replayUrl, saveParsed, type Downloaded, type Replay } from "./backend";
+import { saveNow, saveSoon } from "./saver";
 
 // The replays, and the one job at a time that brings a game in: download, read, save, open. It lives outside the
 // screens, so a download carries on while a match is being looked at.
@@ -36,8 +38,6 @@ class Library {
 
   /** The latest last. */
   private opened = new Map<string, Open>();
-  /** Cuts and notes, kept when their match is let go. */
-  private work = new Map<string, Work>();
   private stop: (() => void) | null = null;
   private listeners = new Set<() => void>();
   private version = 0;
@@ -120,7 +120,7 @@ class Library {
       }
       // Fetched ahead, so a purchase or a switch of player shows its pictures at once.
       for (const url of [...Object.values(match.items).map((i) => i.image), ...match.players.map((p) => p.portrait)]) if (url) new Image().src = url;
-      open = { file, match, deck: match.moments.length ? new Deck(match, this.workOn(key)) : null };
+      open = { file, match, deck: match.moments.length ? new Deck(match, await this.workOn(file, match, times)) : null };
     }
     this.opened.delete(key);
     this.opened.set(key, open);
@@ -136,11 +136,22 @@ class Library {
     }
   }
 
-  private workOn(key: string): Work {
-    let work = this.work.get(key);
-    if (!work) this.work.set(key, (work = newWork()));
-    return work;
+  /** The notes and cuts made on a match before, saved again as they change. */
+  private async workOn(file: string, match: Match, times: string[]): Promise<Work> {
+    await saveNow(this.unsaved);
+    try {
+      const work: Work = new Work(match, await loadWork(file), () => saveSoon(file, work, this.unsaved));
+      return work;
+    } catch (e) {
+      // Not saved over: what is there may still be saved by hand.
+      times.push(`Couldn't open your notes and cuts of this match, so new ones won't be saved: ${errorText(e)}`);
+      return new Work(match, [], () => {});
+    }
   }
+  private unsaved = (e: unknown) => {
+    this.note = { text: errorText(e), bad: true };
+    this.changed();
+  };
 
   private async parse(file: string, size: number): Promise<string> {
     const names = await assets();

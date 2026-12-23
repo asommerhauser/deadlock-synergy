@@ -35,6 +35,7 @@ The videos are never changed. An edit is only the list, so it is instant, can be
 | Controlling Deadlock, recording, files | Rust |
 | Reading replays | The site's existing TypeScript parser, run in the background |
 | Library, tags, search | SQLite file |
+| Notes and cuts | A JSON file for each replay, in the app's data folder under `work` |
 | Playback, editing, vertical preview | TypeScript, video decoded on the graphics card |
 | Export | Drawn by the same code as the preview, encoded on the graphics card |
 

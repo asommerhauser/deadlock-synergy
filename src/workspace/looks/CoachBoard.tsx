@@ -186,7 +186,7 @@ function Notes({ deck }: { deck: Deck }) {
   return (
     <label className="flex min-h-28 flex-1 flex-col gap-1.5">
       <span className="font-semibold">Notes for the team</span>
-      <textarea defaultValue={deck.work.notes.get(deck.moment.id)} onChange={(e) => deck.work.notes.set(deck.moment.id, e.target.value)} placeholder="What should have happened here?" className="flex-1 resize-none border border-(--line) bg-white p-3 outline-none placeholder:text-(--dim) focus:border-(--text)" />
+      <textarea defaultValue={deck.work.note(deck.moment)} onChange={(e) => deck.work.setNote(deck.moment, e.target.value)} placeholder="What should have happened here?" className="flex-1 resize-none border border-(--line) bg-white p-3 outline-none placeholder:text-(--dim) focus:border-(--text)" />
     </label>
   );
 }

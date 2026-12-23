@@ -2,6 +2,7 @@ import { Channel, convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import type { Assets } from "../replay/to-match";
 import { VERSION } from "../replay/version";
 import type { Match } from "../workspace/match";
+import type { Saved } from "../workspace/work";
 
 // Everything asked of the Rust side (src-tauri/src). Each rejects with a sentence to show.
 
@@ -64,6 +65,14 @@ export async function loadParsed(file: string): Promise<Match | null> {
   return bytes.byteLength ? (JSON.parse(new TextDecoder().decode(bytes)) as Match) : null;
 }
 export const saveParsed = (file: string, json: string) => invoke<void>("save_parsed", { file, version: VERSION, json });
+
+/** The notes and cuts made on a replay before. */
+export async function loadWork(file: string): Promise<Saved[]> {
+  const saved: unknown = JSON.parse((await invoke<string | null>("load_work", { file })) ?? "[]");
+  if (!Array.isArray(saved)) throw new Error("its file isn't a list");
+  return saved as Saved[];
+}
+export const saveWork = (file: string, json: string) => invoke<void>("save_work", { file, json });
 
 let kept: Promise<Assets> | null = null;
 /** Names and pictures of heroes and items. Asked for once, and again after a failure. */
