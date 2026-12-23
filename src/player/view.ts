@@ -69,7 +69,9 @@ export class View {
 
   seek(n: number) {
     this.clear();
-    this.decoder.close();
+    // One that failed has closed itself.
+    if (this.decoder.state !== "closed") this.decoder.close();
+    this.error = null;
     this.wanted = n;
     this.flushed = false;
     this.next = n;
