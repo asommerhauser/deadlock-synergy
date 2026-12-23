@@ -5,3 +5,4 @@ test-results/
 src-tauri/target/
 .claude/settings.local.json
 src-tauri/gen/schemas/
+mock/
