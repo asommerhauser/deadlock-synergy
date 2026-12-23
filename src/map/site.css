@@ -1,0 +1,136 @@
+/* The scrim manager's colours (apps/site/src/app/app.css there), for the map's parts copied from it. Dark is the app's
+   own; `.light` is for a map on a light look. */
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.5rem;
+  --background: oklch(0.145 0.004 286);
+  --foreground: oklch(0.97 0.002 286);
+  --card: oklch(0.185 0.006 286);
+  --card-foreground: oklch(0.97 0.002 286);
+  --popover: oklch(0.2 0.006 286);
+  --popover-foreground: oklch(0.97 0.002 286);
+  --primary: oklch(0.66 0.19 277);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.25 0.006 286);
+  --secondary-foreground: oklch(0.97 0.002 286);
+  --muted: oklch(0.25 0.006 286);
+  --muted-foreground: oklch(0.7 0.015 286);
+  --accent: oklch(0.27 0.03 280);
+  --accent-foreground: oklch(0.97 0.002 286);
+  --destructive: oklch(0.66 0.2 22);
+  --success: oklch(0.72 0.15 155);
+  --warning: oklch(0.8 0.15 75);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 13%);
+  --ring: oklch(0.66 0.19 277);
+  --chart-1: oklch(0.66 0.19 277);
+  --chart-2: oklch(0.72 0.13 200);
+  --chart-3: oklch(0.74 0.15 155);
+  --chart-4: oklch(0.8 0.14 75);
+  --chart-5: oklch(0.68 0.19 15);
+  --slot-weapon: oklch(0.76 0.16 50);
+  --slot-vitality: oklch(0.74 0.16 150);
+  --slot-spirit: oklch(0.72 0.18 300);
+  --card-shadow: 0 0 0 1px rgb(255 255 255 / 0.055), 0 2px 6px -1px rgb(0 0 0 / 0.35);
+  --card-shadow-hover: 0 0 0 1px rgb(255 255 255 / 0.08), 0 14px 28px -8px rgb(0 0 0 / 0.55);
+  --pop-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 18px 36px -6px rgb(0 0 0 / 0.6);
+  --control-shadow: 0 0 0 1px rgb(255 255 255 / 0.1), 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.light {
+  --radius: 0.5rem;
+  --background: oklch(0.982 0.005 247);
+  --foreground: oklch(0.26 0.06 257);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.26 0.06 257);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.26 0.06 257);
+  --primary: oklch(0.585 0.233 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.965 0.008 250);
+  --secondary-foreground: oklch(0.26 0.06 257);
+  --muted: oklch(0.962 0.008 250);
+  --muted-foreground: oklch(0.52 0.03 257);
+  --accent: oklch(0.963 0.016 277);
+  --accent-foreground: oklch(0.26 0.06 257);
+  --destructive: oklch(0.58 0.22 17);
+  --success: oklch(0.6 0.14 160);
+  --warning: oklch(0.72 0.15 65);
+  --border: oklch(0.925 0.01 250);
+  --input: oklch(0.89 0.014 255);
+  --ring: oklch(0.585 0.233 277);
+  --chart-1: oklch(0.585 0.233 277);
+  --chart-2: oklch(0.68 0.13 215);
+  --chart-3: oklch(0.7 0.15 160);
+  --chart-4: oklch(0.76 0.15 65);
+  --chart-5: oklch(0.64 0.21 10);
+  --slot-weapon: oklch(0.7 0.17 50);
+  --slot-vitality: oklch(0.66 0.16 150);
+  --slot-spirit: oklch(0.62 0.2 300);
+  --card-shadow: 0 0 0 1px rgb(50 50 93 / 0.05), 0 2px 5px -1px rgb(50 50 93 / 0.1), 0 1px 3px -1px rgb(0 0 0 / 0.06);
+  --card-shadow-hover: 0 0 0 1px rgb(50 50 93 / 0.06), 0 13px 27px -5px rgb(50 50 93 / 0.18), 0 8px 16px -8px rgb(0 0 0 / 0.12);
+  --pop-shadow: 0 0 0 1px rgb(50 50 93 / 0.08), 0 16px 32px -4px rgb(50 50 93 / 0.18), 0 6px 12px -6px rgb(0 0 0 / 0.12);
+  --control-shadow: 0 0 0 1px rgb(50 50 93 / 0.1), 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+@theme inline {
+  --shadow-card: var(--card-shadow);
+  --shadow-card-hover: var(--card-shadow-hover);
+  --shadow-pop: var(--pop-shadow);
+  --shadow-control: var(--control-shadow);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-slot-weapon: var(--slot-weapon);
+  --color-slot-vitality: var(--slot-vitality);
+  --color-slot-spirit: var(--slot-spirit);
+}
+
+/* What the site's reset gives its pages, for the map's parts and the menus they open on the body. */
+@layer base {
+  :where(.site, [data-radix-popper-content-wrapper]) {
+    --font-sans: "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    letter-spacing: -0.006em;
+    font-feature-settings: "cv11", "ss01";
+  }
+  :where(.site, .site *, [data-radix-popper-content-wrapper] *),
+  :where(.site *, [data-radix-popper-content-wrapper] *)::before,
+  :where(.site *, [data-radix-popper-content-wrapper] *)::after {
+    border-color: var(--border);
+  }
+  :where(.site:not(.light)) {
+    /* The looks have an --accent of their own. */
+    --accent: oklch(0.27 0.03 280);
+    color-scheme: dark;
+  }
+  :where(.site, [data-radix-popper-content-wrapper]) :where(button:focus-visible) {
+    outline: none;
+  }
+}

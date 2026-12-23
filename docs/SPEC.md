@@ -8,8 +8,8 @@ Status: draft, 2026-12-23. Decided: Tauri, with React, TypeScript and CSS for th
 
 ## What you can do
 
-1. Open a replay and see its moments already listed: kills, fights, ganks, rotations, dropped waves, big soul swings.
-2. Pick a moment, set its start and end, and pick the players whose view you want. Those near it are picked for you.
+1. Open a replay and see its moments already listed, each thing that happened once: multikills, rift fights, bridge buffs (always, from the set-up before they drop), fights, ganks, objectives and kills. What else went on in a fight is said of that fight.
+2. Pick a moment, set its start and end, and pick the players whose view you want. Those who had a part in it are picked for you: they died, had a kill or an assist, or did or took real damage there. Standing nearby doesn't count.
 3. The app records each player's view from the replay.
 4. Watch one view, or two to four side by side. Switch player without losing your place.
 5. Edit: split, drop parts, choose the view and speed of each part.

@@ -17,7 +17,8 @@ export interface Stretch {
 
 export const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2];
 const MIN_STRETCH = 6;
-export const VIEWS = 4;
+/** A view for each player who had a part in the moment: a whole match of them at most. */
+export const VIEWS = 12;
 
 type Surface = { canvas: HTMLCanvasElement; show: "program" | number };
 
@@ -32,7 +33,8 @@ export class Deck {
   shown = 0;
   length = 0;
   error: string | null = null;
-  colours: string[] = ["#fff", "#fff", "#fff", "#fff"];
+  /** One per view. */
+  colours: string[] = Array<string>(VIEWS).fill("#fff");
   font = "sans-serif";
 
   private pos = 0;
@@ -54,7 +56,7 @@ export class Deck {
 
   constructor(readonly match: Match) {
     const big = [...match.moments].sort((a, b) => b.size - a.size || b.people.length - a.people.length);
-    this.moment = big.find((m) => m.people.length >= VIEWS) ?? big[0]!;
+    this.moment = big[0]!;
     this.open(this.moment);
   }
 
@@ -325,10 +327,9 @@ export class Deck {
       else if (!this.grid) put(Math.min(this.stretch.view, this.cast.length - 1), 0, 0, w, h);
       else {
         const px = devicePixelRatio;
-        const s = Math.min(w / 16, h / 9);
-        const gw = s * 16, gh = s * 9;
+        const g = this.cells(w, h);
         this.cast.forEach((slot, i) => {
-          const [x, y, fw, fh] = put(i, (w - gw) / 2 + (i % 2) * (gw / 2), (h - gh) / 2 + Math.floor(i / 2) * (gh / 2), gw / 2, gh / 2);
+          const [x, y, fw, fh] = put(i, g.x + (i % g.across) * g.w, g.y + Math.floor(i / g.across) * g.h, g.w, g.h);
           const name = this.match.players[slot]!.hero;
           ctx.font = `600 ${13 * px}px ${this.font}`;
           const tw = ctx.measureText(name).width + 16 * px;
@@ -346,10 +347,19 @@ export class Deck {
       }
     }
   }
+  /** The grid in a box: as near square as the number of views goes, each cell 16:9. */
+  private cells(w: number, h: number) {
+    const across = Math.ceil(Math.sqrt(this.cast.length));
+    const down = Math.ceil(this.cast.length / across);
+    const s = Math.min(w / across / 16, h / down / 9);
+    return { across, down, w: s * 16, h: s * 9, x: (w - across * s * 16) / 2, y: (h - down * s * 9) / 2 };
+  }
   /** Which view of the grid is under a point of the screen. */
   viewAt(e: { clientX: number; clientY: number }, el: HTMLElement): number {
     const r = el.getBoundingClientRect();
-    return (e.clientX > r.left + r.width / 2 ? 1 : 0) + (e.clientY > r.top + r.height / 2 ? 2 : 0);
+    const g = this.cells(r.width, r.height);
+    const at = (from: number, size: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(from / size)));
+    return at(e.clientX - r.left - g.x, g.w, g.across) + at(e.clientY - r.top - g.y, g.h, g.down) * g.across;
   }
 
   addSurface(s: Surface) {

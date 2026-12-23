@@ -2,16 +2,18 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { SPEEDS, useDeck, useFrame, type Deck } from "../deck";
 import { clockAt, tickAtClock } from "../../replay/site/game-state";
 import { clock, itemsAt, statsAt, TEAMS, type Moment } from "../match";
-import { clipTime, cx, dragAlong, GameMap, ItemTile, KindMark, Live, Playhead, Portrait, seconds, thousands, useInSight, Video } from "../parts";
+import { DeckMap } from "../../map/DeckMap";
+import { clipTime, cx, dragAlong, ItemTile, KindMark, Live, Playhead, Portrait, seconds, thousands, useInSight, Video } from "../parts";
 
-// Look 3. For going over a match with a team: the match runs down the side, Amber's moments on the left of the
-// line and Sapphire's on the right. The map is as big as the video, and the cut reads as a list.
+// Look 3. For going over a match with a team: the match runs down the side, Hidden King's moments on the left of the
+// line and Archmother's on the right. The map is as big as the video, and the cut reads as a list.
 
-const INK = ["#a4640a", "#1f56b8"] as const;
+/** The two sides' colours, dark enough to read as text here. */
+const INK = ["#9a5b00", "#0b6f84"] as const;
 
 export const coachBoard = {
   name: "Coach's board",
-  colours: ["#3fae86", "#de6a92", "#b3ad2c", "#9379de"],
+  colours: ["#3fae86", "#de6a92", "#b3ad2c", "#9379de", "#d97a3a", "#4a9bd6", "#c465c2", "#77a83c", "#b08c4f", "#5b78d8", "#d2534b", "#7d8f98"],
   font: 'Bahnschrift, "Segoe UI", sans-serif',
   vars: { "--bg": "#dfe3e4", "--panel": "#f5f7f7", "--line": "#b9c0c3", "--text": "#1a2226", "--dim": "#59666c", "--accent": "#1a2226", "--on-accent": "#f5f7f7", colorScheme: "light" } as CSSProperties,
 };
@@ -31,7 +33,7 @@ export function CoachBoard({ deck, search }: { deck: Deck; search: () => void })
           </div>
           <Btn onClick={() => setZoom(zoom === 1 ? 1.8 : 1)}>{zoom === 1 ? "Zoom in" : "Whole map"}</Btn>
         </div>
-        <div className="min-h-0 flex-1 px-2"><GameMap deck={deck} zoom={zoom} ink={{ land: "#b7c0c3", edge: "#f5f7f7", font: coachBoard.font, trail: true }} /></div>
+        <div className="min-h-0 flex-1 px-2"><DeckMap deck={deck} zoom={zoom} light /></div>
         <Cards deck={deck} />
       </section>
       <section className="flex min-h-0 flex-col gap-4 overflow-y-auto bg-(--panel) p-5">
@@ -97,7 +99,7 @@ function SpineRow({ deck, m, side, top }: { deck: Deck; m: Moment; side: number;
       className={cx("absolute flex scroll-my-24 w-[calc(50%-14px)] items-center gap-1.5 px-2 text-[13px] whitespace-nowrap", side ? "right-0" : "left-0 flex-row-reverse text-right", on ? "bg-(--accent) text-(--on-accent)" : "hover:bg-black/8")}
       style={{ top, height: ROW }}>
       <span style={{ color: on ? undefined : m.team === null ? "var(--dim)" : INK[side] }}><KindMark kind={m.kind} size={11} /></span>
-      <span className={cx("min-w-0 truncate", (m.kind === "fight" || m.ok) && "font-semibold")}>{m.title.replace(" lane", "")}</span>
+      <span className={cx("min-w-0 truncate", (m.kind === "fight" || m.kind === "multikill" || m.kind === "rift") && "font-semibold")}>{m.title.replace(" lane", "")}</span>
     </button>
   );
 }
@@ -110,7 +112,7 @@ function Now({ deck, y }: { deck: Deck; y: (tick: number) => number }) {
 
 function Cards({ deck }: { deck: Deck }) {
   return (
-    <div className="grid grid-cols-2 border-t border-(--line)">
+    <div className="grid max-h-[34vh] shrink-0 grid-cols-2 overflow-y-auto border-t border-(--line)">
       {deck.cast.map((slot, i) => <Card key={slot} deck={deck} slot={slot} i={i} />)}
     </div>
   );

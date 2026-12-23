@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter";
+@import "./map/site.css";
 
 :root { color-scheme: dark; }
 body { margin: 0; background: #0e0f11; color: #e6e6e6; }

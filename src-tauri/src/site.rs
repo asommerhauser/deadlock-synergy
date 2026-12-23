@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
 
 use crate::api::{Http, why};
@@ -144,6 +145,13 @@ pub struct TeamGames {
   games: Vec<Game>,
   /// Every team, by ID.
   teams: std::collections::HashMap<String, TeamName>,
+}
+
+/// What the site measures a match's players against for their AIR so far, in a game of this many seconds. Null when it
+/// has nothing to go by; an error when it doesn't have the match.
+#[tauri::command]
+pub async fn site_norms(app: AppHandle, http: State<'_, Http>, match_id: u64, length: f64) -> Result<Value, SiteError> {
+  Ok(get::<Value>(&app, &http, &format!("game-states/{match_id}/norms?length={length}")).await?["norms"].take())
 }
 
 /// Every team game of one team, tournament or not.

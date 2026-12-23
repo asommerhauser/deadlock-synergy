@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bar, BarButton, PlayDemo } from "../app/Bar";
+import { MapWindow } from "../map/MapWindow";
 import { Deck, useDeck } from "./deck";
 import { CoachBoard, coachBoard } from "./looks/CoachBoard";
 import { CuttingRoom, cuttingRoom } from "./looks/CuttingRoom";
@@ -19,6 +20,8 @@ export function Workspace({ deck, file, bar }: { deck: Deck; file: string; bar: 
   useDeck(deck);
   const [look, setLook] = useState(first);
   const [search, setSearch] = useState(false);
+  /** The map window in place of the look. */
+  const [map, setMap] = useState(false);
   const { View, vars, colours, font } = LOOKS[look]!;
   // Read while drawing, so set before the look mounts.
   deck.colours = colours;
@@ -37,7 +40,8 @@ export function Workspace({ deck, file, bar }: { deck: Deck; file: string; bar: 
         return setSearch((v) => !v);
       }
       const el = e.target as HTMLElement;
-      if (search || el.closest("input, textarea, select")) return;
+      // The map has keys of its own.
+      if (search || map || el.closest("input, textarea, select")) return;
       if (e.ctrlKey) {
         if (k === "z") e.shiftKey ? deck.redo() : deck.undo();
         else if (k === "y") deck.redo();
@@ -59,7 +63,7 @@ export function Workspace({ deck, file, bar }: { deck: Deck; file: string; bar: 
         l: () => deck.faster(1),
         k: () => deck.toggle(),
       };
-      const act = does[k] ?? (/^[1-4]$/.test(k) ? () => deck.pick(Number(k) - 1) : null);
+      const act = does[k] ?? (/^[1-9]$/.test(k) ? () => deck.pick(Number(k) - 1) : null);
       if (!act) return;
       e.preventDefault();
       act();
@@ -72,20 +76,21 @@ export function Workspace({ deck, file, bar }: { deck: Deck; file: string; bar: 
       removeEventListener("keydown", key);
       removeEventListener("click", click);
     };
-  }, [deck, search]);
+  }, [deck, search, map]);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden" style={{ ...vars, fontFamily: font, color: "var(--text)", background: "var(--bg)" }}>
       <Bar>
         {bar}
         <span className="mx-2 h-4 w-px bg-white/20" />
-        {LOOKS.map((l, i) => <BarButton key={l.name} on={look === i} onClick={() => setLook(i)}>{l.name}</BarButton>)}
+        {LOOKS.map((l, i) => <BarButton key={l.name} on={!map && look === i} onClick={() => { setLook(i); setMap(false); }}>{l.name}</BarButton>)}
+        <BarButton on={map} onClick={() => { if (deck.playing) deck.toggle(); setMap(true); }} title="The whole match on the map, as in the scrim manager">Map</BarButton>
         <span className="ml-auto flex items-center gap-3">
           {deck.error}
           <PlayDemo file={file} />
         </span>
       </Bar>
-      <main className="min-h-0 flex-1"><View deck={deck} search={() => setSearch(true)} /></main>
+      <main className="min-h-0 flex-1">{map ? <MapWindow deck={deck} file={file} /> : <View deck={deck} search={() => setSearch(true)} />}</main>
       {search && <Search deck={deck} close={() => setSearch(false)} />}
     </div>
   );
@@ -103,7 +108,7 @@ function Search({ deck, close }: { deck: Deck; close: () => void }) {
   };
   return (
     <dialog ref={dialog} onClose={close} onClick={(e) => e.target === e.currentTarget && close()} className="mx-auto mt-[14vh] w-[560px] overflow-hidden rounded-md border border-(--line) bg-(--panel) p-0 text-[14px] text-(--text) shadow-2xl backdrop:bg-black/50">
-      <input autoFocus value={words} placeholder="Try: calico gank, sapphire fight, walker" className="w-full border-b border-(--line) bg-transparent px-4 py-3 text-[16px] outline-none placeholder:text-(--dim)"
+      <input autoFocus value={words} placeholder="Try: haze triple, rift, archmother buff, walker" className="w-full border-b border-(--line) bg-transparent px-4 py-3 text-[16px] outline-none placeholder:text-(--dim)"
         onChange={(e) => { setWords(e.target.value); setAt(0); }}
         onKeyDown={(e) => {
           if (e.key === "Enter") open(at);

@@ -1,13 +1,14 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SPEEDS, useDeck, type Deck } from "../deck";
 import { clock, TEAMS, type Moment } from "../match";
-import { clipTime, cx, dragAlong, GameMap, ItemTile, Kda, KindMark, KINDS, LeadArea, Live, matchShare, Playhead, Portrait, seconds, Souls, TEAM_COLOUR, useHeld, useInSight, useMoments, Video } from "../parts";
+import { DeckMap } from "../../map/DeckMap";
+import { clipTime, cx, dragAlong, ItemTile, Kda, KindMark, KindSwitches, LeadArea, Live, matchShare, People, Playhead, Portrait, seconds, Souls, TEAM_COLOUR, useHeld, useInSight, useMoments, Video } from "../parts";
 
 // Look 1. A dense editor, everything in reach: a track per player, and the cut is whichever track is lit.
 
 export const cuttingRoom = {
   name: "Cutting room",
-  colours: ["#62c7a0", "#e57a9b", "#c3cc5a", "#ab93ea"],
+  colours: ["#62c7a0", "#e57a9b", "#c3cc5a", "#ab93ea", "#e08e5c", "#6fb4e6", "#d98ad8", "#8fc86a", "#d8b98a", "#7f9cf0", "#e8716b", "#9fb0b8"],
   font: '"Segoe UI Variable Text", "Segoe UI", sans-serif',
   vars: { "--bg": "#161719", "--panel": "#1e2022", "--line": "#303337", "--text": "#d9dbde", "--dim": "#8d9298", "--accent": "#f0f1f2", "--on-accent": "#161719" } as CSSProperties,
 };
@@ -37,17 +38,10 @@ function Moments({ deck, search }: { deck: Deck; search: () => void }) {
         <input value={words} onChange={(e) => setWords(e.target.value)} placeholder="Filter by player, hero, team" className="min-w-0 flex-1 rounded-[3px] bg-(--bg) px-2 py-1.5 outline-none placeholder:text-(--dim) focus:ring-1 focus:ring-(--dim)" />
         <button onClick={search} title="Search everything" className="rounded-[3px] bg-(--bg) px-2 text-(--dim) hover:text-(--text)">Ctrl K</button>
       </div>
-      <div className="grid grid-cols-4 border-b border-(--line)">
-        {KINDS.map(({ kind, label }) => (
-          <button key={kind} aria-pressed={kinds.has(kind)} onClick={() => flip(kind)} className={cx("flex flex-col items-center gap-1 py-1.5", kinds.has(kind) ? "text-(--text)" : "text-(--dim) opacity-50")}>
-            <KindMark kind={kind} />
-            {label}
-          </button>
-        ))}
-      </div>
+      <KindSwitches deck={deck} kinds={kinds} flip={flip} className="grid grid-cols-4 border-b border-(--line) py-0.5" button={(lit) => cx("flex flex-col items-center gap-1 py-1", lit ? "text-(--text)" : "text-(--dim) opacity-50")} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {list.map((m) => <Row key={m.id} deck={deck} m={m} />)}
-        {!list.length && <p className="p-4 text-(--dim)">No moments match. Clear the filter or turn a kind back on.</p>}
+        {!list.length && <p className="p-4 text-(--dim)">No moments match. Clear the filter or choose another kind.</p>}
       </div>
     </aside>
   );
@@ -57,10 +51,14 @@ function Row({ deck, m }: { deck: Deck; m: Moment }) {
   const on = deck.moment === m;
   const ref = useInSight(on);
   return (
-    <button ref={ref} onClick={() => deck.open(m)} className={cx("flex w-full scroll-my-20 items-center gap-2 px-2.5 py-1.5 text-left", on ? "bg-(--accent) text-(--on-accent)" : "hover:bg-white/5")}>
+    <button ref={ref} onClick={() => deck.open(m)} className={cx("flex w-full scroll-my-20 items-start gap-2 border-b border-(--line)/50 px-2.5 py-1.5 text-left", on ? "bg-(--accent) text-(--on-accent)" : "hover:bg-white/5")}>
       <span className={cx("w-8 shrink-0 tabular-nums", !on && "text-(--dim)")}>{clock(deck.match, m.from)}</span>
-      <span style={{ color: m.team === null ? "currentColor" : TEAM_COLOUR[m.team] }}><KindMark kind={m.kind} /></span>
-      <span className="min-w-0 flex-1 truncate">{m.title}</span>
+      <span className="pt-[3px]" style={{ color: m.team === null ? "currentColor" : TEAM_COLOUR[m.team] }}><KindMark kind={m.kind} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate" title={m.title}>{m.title}</span>
+        {m.note && <span className={cx("block truncate text-[11px]", on ? "opacity-70" : "text-(--dim)")} title={m.note}>{m.note}</span>}
+        <span className={cx("mt-1 flex text-[11px]", !on && "text-(--dim)")}><People deck={deck} m={m} size={16} round={2} max={8} /></span>
+      </span>
     </button>
   );
 }
@@ -69,9 +67,9 @@ function Monitor({ deck }: { deck: Deck }) {
   return (
     <div className="relative min-h-0 flex-1 bg-black" onClick={(e) => (deck.grid && deck.hasVideo ? deck.pick(deck.viewAt(e, e.currentTarget)) : deck.toggle())}>
       <div className="absolute inset-0">
-        {deck.hasVideo ? <Video deck={deck} show="program" /> : <GameMap deck={deck} zoom={2} ink={{ land: "#3a3e44", edge: "#000", font: cuttingRoom.font, trail: true }} />}
+        {deck.hasVideo ? <Video deck={deck} show="program" /> : <DeckMap deck={deck} zoom={2} />}
       </div>
-      {!deck.hasVideo && <p className="absolute inset-x-0 bottom-0 bg-black/70 px-3 py-2">No video. This is the map.</p>}
+      {!deck.hasVideo && <p className="pointer-events-none absolute top-0 left-0 bg-black/70 px-3 py-2">No video. This is the map.</p>}
     </div>
   );
 }
@@ -79,16 +77,18 @@ function Monitor({ deck }: { deck: Deck }) {
 function Sources({ deck }: { deck: Deck }) {
   return (
     <div className="flex items-stretch gap-2 border-t border-(--line) p-2">
+      <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto p-1">
       {deck.cast.map((slot, i) => {
         const on = !deck.grid && deck.stretch.view === i;
         return (
-          <button key={slot} onClick={() => deck.pick(i)} className="relative aspect-video h-[72px] overflow-hidden bg-black" style={{ outline: `2px solid ${on ? deck.colours[i] : "transparent"}`, outlineOffset: 1 }}>
+          <button key={slot} onClick={() => deck.pick(i)} className="relative aspect-video h-[72px] shrink-0 overflow-hidden bg-black" style={{ outline: `2px solid ${on ? deck.colours[i] : "transparent"}`, outlineOffset: 1 }}>
             {deck.hasVideo ? <Video deck={deck} show={i} /> : <span className="grid size-full place-items-center text-(--dim)">No video</span>}
             <span className="absolute bottom-0 left-0 px-1.5 py-0.5 text-[11px] font-semibold text-black" style={{ background: deck.colours[i] }}>{i + 1} {deck.match.players[slot]!.hero}</span>
           </button>
         );
       })}
-      <div className="ml-auto flex flex-col items-end justify-between py-0.5">
+      </div>
+      <div className="flex shrink-0 flex-col items-end justify-between py-0.5">
         <Live deck={deck} className="text-[20px] leading-6 font-semibold" text={(_, n) => clipTime(n)} />
         <div className="flex gap-1">
           {deck.hasVideo && <Tool on={deck.grid} onClick={() => deck.setGrid(!deck.grid)} title="All views (G)">Grid</Tool>}
@@ -111,7 +111,7 @@ function Inspector({ deck }: { deck: Deck }) {
   return (
     <aside className="flex min-h-0 flex-col overflow-y-auto bg-(--panel)">
       <div className="relative aspect-square shrink-0 border-b border-(--line) bg-(--bg) p-2">
-        <GameMap deck={deck} zoom={zoom} ink={{ land: "#34383d", edge: "#161719", font: cuttingRoom.font, trail: zoom > 1, small: zoom === 1 }} />
+        <DeckMap deck={deck} zoom={zoom} bare />
         <div className="absolute right-2 bottom-2 flex gap-1">
           {[1, 2.5].map((z) => <Tool key={z} on={zoom === z} onClick={() => setZoom(z)}>{z === 1 ? "Map" : "Fight"}</Tool>)}
         </div>
@@ -156,6 +156,8 @@ function Timeline({ deck }: { deck: Deck }) {
         ))}
         <Playhead deck={deck} of={(_, n) => n / deck.length} className="top-0 bottom-0 z-10"><span className="absolute -left-[5px] bottom-0 border-x-[5px] border-t-8 border-x-transparent border-t-[#e5604d]" /></Playhead>
       </div>
+      {/* About six tracks, and the rest by scrolling. */}
+      <div className="col-span-2 grid max-h-[188px] grid-cols-subgrid overflow-y-auto">
       <div className="pb-2">
         {deck.cast.map((slot, i) => (
           <button key={slot} onClick={() => deck.pick(i)} className="flex h-[30px] w-full items-center gap-2 px-2.5 hover:bg-white/5">
@@ -186,6 +188,7 @@ function Timeline({ deck }: { deck: Deck }) {
         ))}
         <Playhead deck={deck} of={(_, n) => n / deck.length} className="inset-y-0 z-20 w-px bg-[#e5604d]" />
       </div>
+      </div>
     </section>
   );
 }
@@ -195,7 +198,7 @@ function MatchStrip({ deck }: { deck: Deck }) {
     <div className="relative h-11 border-b border-(--line) bg-(--bg)">
       <LeadArea deck={deck} opacity={0.35} />
       {deck.match.moments.map((m) => (
-        <button key={m.id} title={`${clock(deck.match, m.from)} ${m.title}`} onClick={() => deck.open(m)} className={cx("absolute -translate-x-1/2 p-0.5 hover:z-10 hover:scale-150", m.kind === "kill" ? "bottom-0" : m.kind === "gank" ? "top-[16px]" : "top-0")}
+        <button key={m.id} title={`${clock(deck.match, m.from)} ${m.title}`} onClick={() => deck.open(m)} className={cx("absolute -translate-x-1/2 p-0.5 hover:z-10 hover:scale-150", m.kind === "kill" ? "bottom-0" : m.kind === "gank" || m.kind === "buff" ? "top-[16px]" : "top-0")}
           style={{ left: `${matchShare(deck, m.from) * 100}%`, color: m.team === null ? "#fff" : TEAM_COLOUR[m.team] }}>
           <KindMark kind={m.kind} size={m.kind === "kill" ? 7 : 11} />
         </button>

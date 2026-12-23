@@ -25,6 +25,7 @@ pub fn run() {
       replays::download_replay,
       replays::has_replay,
       replays::list_replays,
+      site::site_norms,
       site::site_sign_in,
       site::site_team_games,
       site::site_teams,

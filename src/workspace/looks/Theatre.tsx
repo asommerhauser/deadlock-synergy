@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SPEEDS, useDeck, type Deck } from "../deck";
 import { clock, TEAMS } from "../match";
-import { cx, dragAlong, GameMap, ItemTile, Kda, KindMark, LeadArea, Live, matchShare, Playhead, Portrait, Souls, TEAM_COLOUR, useHeld, useInSight, useMoments, Video } from "../parts";
+import { DeckMap } from "../../map/DeckMap";
+import { cx, dragAlong, ItemTile, Kda, KindMark, KindSwitches, LeadArea, Live, matchShare, People, Playhead, Portrait, Souls, TEAM_COLOUR, useHeld, useInSight, useMoments, Video } from "../parts";
 
 // Look 2. The footage is the window. Everything else floats over it and leaves while you watch.
 
 export const theatre = {
   name: "Theatre",
-  colours: ["#7fe0c0", "#ff9ab5", "#e4e77a", "#c2b0ff"],
+  colours: ["#7fe0c0", "#ff9ab5", "#e4e77a", "#c2b0ff", "#ffb38a", "#8fd0ff", "#f5a6f2", "#aee68c", "#ecd2a4", "#a3b8ff", "#ff8f88", "#c0d0d8"],
   font: '"Segoe UI Variable Display", "Segoe UI", sans-serif',
   vars: { "--bg": "#000", "--panel": "#101214", "--line": "#ffffff26", "--text": "#fff", "--dim": "#ffffffa6", "--accent": "#fff", "--on-accent": "#000" } as CSSProperties,
 };
@@ -38,7 +39,7 @@ export function Theatre({ deck, search }: { deck: Deck; search: () => void }) {
   return (
     <div className={cx("relative h-full overflow-hidden bg-black text-[14px]", away && "cursor-none")} onPointerMove={wake} onPointerDown={wake}>
       <div className="absolute inset-0" onClick={(e) => (list ? setList(false) : deck.grid && deck.hasVideo ? deck.pick(deck.viewAt(e, e.currentTarget)) : deck.toggle())}>
-        {deck.hasVideo ? <Video deck={deck} show="program" /> : <GameMap deck={deck} zoom={1.6} ink={{ land: "#2c3136", edge: "#000", font: theatre.font, trail: true }} />}
+        {deck.hasVideo ? <Video deck={deck} show="program" /> : <DeckMap deck={deck} zoom={1.6} buttons={false} />}
       </div>
 
       <header className={cx("absolute inset-x-0 top-0 flex items-start gap-4 bg-linear-to-b from-black/80 to-transparent p-5 pb-16", fade, "pointer-events-none")}>
@@ -51,7 +52,7 @@ export function Theatre({ deck, search }: { deck: Deck; search: () => void }) {
 
       {deck.hasVideo && (
         <div className={cx("absolute top-[84px] right-5 size-[208px] overflow-hidden rounded-full bg-black/60 p-2 backdrop-blur-md", fade)}>
-          <GameMap deck={deck} ink={{ land: "#565e66", edge: "#000", font: theatre.font, small: true }} />
+          <DeckMap deck={deck} bare />
         </div>
       )}
 
@@ -74,7 +75,7 @@ export function Theatre({ deck, search }: { deck: Deck; search: () => void }) {
 
 function Cast({ deck }: { deck: Deck }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {deck.cast.map((slot, i) => {
         const on = !deck.grid && deck.stretch.view === i;
         const p = deck.match.players[slot]!;
@@ -85,7 +86,7 @@ function Cast({ deck }: { deck: Deck }) {
           </button>
         );
       })}
-      {deck.hasVideo && <Pill on={deck.grid} onClick={() => deck.setGrid(!deck.grid)} title="All views (G)">All four</Pill>}
+      {deck.hasVideo && <Pill on={deck.grid} onClick={() => deck.setGrid(!deck.grid)} title="All views (G)">All views</Pill>}
     </div>
   );
 }
@@ -152,10 +153,11 @@ function Ribbon({ deck }: { deck: Deck }) {
 }
 
 function Drawer({ deck, open, close, search }: { deck: Deck; open: boolean; close: () => void; search: () => void }) {
-  const { list } = useMoments(deck, ["fight", "gank", "objective"]);
+  const { list, kinds, flip } = useMoments(deck);
   return (
     <aside inert={!open} className={cx("absolute inset-y-0 left-0 z-30 flex w-[380px] flex-col bg-(--panel)/90 backdrop-blur-xl transition-transform duration-300 ease-out motion-reduce:transition-none", !open && "-translate-x-full")}>
       <div className="flex items-center justify-between p-5 pb-3"><h2 className="text-[20px] font-semibold">Moments</h2><div className="flex gap-2"><Pill onClick={search} title="Ctrl K">Search</Pill><Pill onClick={close} title="M">Close</Pill></div></div>
+      <KindSwitches deck={deck} kinds={kinds} flip={flip} className="flex flex-wrap gap-1.5 px-5 pb-3" button={(lit) => cx("flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px]", lit ? "bg-white/20" : "bg-white/5 text-(--dim)")} />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
         {list.map((m) => <DrawerRow key={m.id} deck={deck} id={m.id} done={close} />)}
       </div>
@@ -169,8 +171,12 @@ function DrawerRow({ deck, id, done }: { deck: Deck; id: number; done: () => voi
   const ref = useInSight(on);
   return (
     <button ref={ref} onClick={() => { deck.open(m); done(); }} className={cx("flex w-full scroll-my-24 items-center gap-3 rounded-xl px-3 py-2.5 text-left", on ? "bg-white text-black" : "hover:bg-white/10")}>
-      <span className="flex -space-x-2.5">{m.people.slice(0, 3).map((s) => <Portrait key={s} player={deck.match.players[s]!} size={32} />)}</span>
-      <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{m.title}</b><span className={on ? "text-black/60" : "text-(--dim)"}>{clock(deck.match, m.from)}, {((m.to - m.from) / deck.match.tps).toFixed(1)}s</span></span>
+      <span style={{ color: on ? undefined : m.team === null ? undefined : TEAM_COLOUR[m.team] }}><KindMark kind={m.kind} size={14} /></span>
+      <span className="min-w-0 flex-1">
+        <b className="block truncate font-semibold">{m.title}</b>
+        <span className={cx("block truncate", on ? "text-black/60" : "text-(--dim)")} title={m.note}>{clock(deck.match, m.from)}{m.note && `, ${m.note}`}</span>
+        <span className="mt-1 flex text-[12px]"><People deck={deck} m={m} size={22} max={10} /></span>
+      </span>
     </button>
   );
 }

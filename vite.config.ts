@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -23,5 +24,6 @@ const saveResults: Plugin = {
 // Tauri expects a fixed port.
 export default defineConfig({
   plugins: [react(), tailwindcss(), saveResults],
+  resolve: { alias: { "@dsm/shared": fileURLToPath(new URL("./src/replay/site/index.ts", import.meta.url)) } },
   server: { host: "127.0.0.1", port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**", "**/test-results/**"] } },
 });

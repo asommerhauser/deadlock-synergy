@@ -1,6 +1,14 @@
-import { clockAt } from "../replay/site/game-state";
+import { clockAt, type GameState } from "../replay/site/game-state";
 
-export type Kind = "kill" | "gank" | "objective" | "fight";
+export type Kind = "rift" | "multikill" | "gank" | "buff" | "fight" | "objective" | "kill";
+
+export interface Multikill {
+  slot: number;
+  kills: number;
+  /** Its first and last kill. */
+  from: number;
+  to: number;
+}
 
 export interface Player {
   slot: number;
@@ -23,16 +31,20 @@ export interface Player {
 
 export interface Moment {
   id: number;
+  /** What it is listed as. */
   kind: Kind;
+  /** Everything it was, `kind` first: a rift fight can have a multikill in it. */
+  kinds: Kind[];
+  /** The biggest first. */
+  multikills: Multikill[];
   title: string;
   note?: string;
-  ok?: boolean;
   /** Whose moment it was. */
   team: 0 | 1 | null;
   size: number;
   from: number;
   to: number;
-  /** Player slots, those in it first, then those nearby. */
+  /** Slots of the players who had a part in it, the one to watch first. */
   people: number[];
 }
 
@@ -62,13 +74,15 @@ export interface Match {
   items: Record<number, Item>;
   moments: Moment[];
   towers: { kind: string; team: 0 | 1; x: number; y: number; gone: number | null }[];
-  /** Amber's soul lead, one value a second. */
+  /** Hidden King's soul lead, one value a second. */
   lead: number[];
   /** [tick, who died, who killed them (-1: nobody)]. */
   deaths: [number, number, number][];
+  /** Everything the parser read, for the map. */
+  raw: GameState;
 }
 
-export const TEAMS = ["Amber", "Sapphire"] as const;
+export const TEAMS = ["Hidden King", "Archmother"] as const;
 
 export function placeAt(m: Match, p: Player, tick: number): [number, number] {
   const f = Math.max(0, Math.min(p.xs.length - 1, (tick - m.first) / m.sample));

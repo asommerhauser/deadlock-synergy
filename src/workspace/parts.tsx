@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointer, type ReactNode } from "react";
-import midtown from "../assets/midtown.webp";
 import { FPS } from "../player/view";
 import { useDeck, useFrame, type Deck } from "./deck";
-import { clock, isDead, itemsAt, placeAt, statsAt, TEAMS, type Kind, type Moment, type Player } from "./match";
+import { clock, itemsAt, statsAt, TEAMS, type Kind, type Moment, type Player } from "./match";
 
-export const TEAM_COLOUR = ["#e2a13b", "#5f93f0"] as const;
+/** As the map has them (src/map/site.css, --chart-4 and --chart-2). */
+export const TEAM_COLOUR = ["oklch(0.8 0.14 75)", "oklch(0.72 0.13 200)"] as const;
 export const SLOT_COLOUR = { weapon: "#c98232", vitality: "#6f9a3a", spirit: "#8d63b8" } as const;
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 export const thousands = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
@@ -43,166 +43,6 @@ export function dragAlong(e: RPointer<HTMLElement>, move: (at: number, first: bo
   addEventListener("pointercancel", end);
 }
 
-const art = new Image();
-art.src = midtown;
-const heads = new Map<string, HTMLImageElement>();
-function head(url: string) {
-  let img = heads.get(url);
-  if (!img) {
-    heads.set(url, (img = new Image()));
-    img.src = url;
-  }
-  return img;
-}
-
-export interface MapInk {
-  land: string;
-  trail?: boolean;
-  /** Smaller marks and no pictures. */
-  small?: boolean;
-  /** Edge of the marks, usually what is behind the map. */
-  edge: string;
-  font: string;
-}
-
-/** The match map at the clock's moment. `zoom` 1 is all of it, centred on the moment as it grows. */
-export function GameMap({ deck, ink, zoom = 1, className }: { deck: Deck; ink: MapInk; zoom?: number; className?: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const land = useRef<{ colour: string; canvas: HTMLCanvasElement } | null>(null);
-  const view = useRef({ zoom, x: 0, y: 0 });
-  useDeck(deck);
-
-  const draw = (tick: number) => {
-    const el = ref.current;
-    if (!el) return;
-    const px = devicePixelRatio;
-    const w = Math.round(el.clientWidth * px), h = Math.round(el.clientHeight * px);
-    if (el.width !== w || el.height !== h) [el.width, el.height] = [w, h];
-    const ctx = el.getContext("2d")!;
-    ctx.clearRect(0, 0, w, h);
-    const m = deck.match;
-    const [x0, y0, x1, y1] = m.bounds;
-    // Centre on the two it is about, late enough that they have got there. Closer in, more so.
-    const centre = deck.cast.slice(0, 2).map((s) => placeAt(m, m.players[s]!, deck.moment.from + (deck.moment.to - deck.moment.from) * 0.6));
-    const pull = 1 - 1 / zoom;
-    view.current = { zoom, x: (centre.reduce((n, c) => n + c[0], 0) / centre.length) * pull, y: (centre.reduce((n, c) => n + c[1], 0) / centre.length) * pull };
-    const side = Math.min(w, h) * zoom;
-    const sx = (x: number) => w / 2 + ((x - view.current.x) / (x1 - x0)) * side;
-    const sy = (y: number) => h / 2 - ((y - view.current.y) / (y1 - y0)) * side;
-
-    if (art.complete && art.naturalWidth) {
-      if (land.current?.colour !== ink.land) {
-        const c = document.createElement("canvas");
-        c.width = c.height = 1024;
-        const a = c.getContext("2d")!;
-        a.drawImage(art, 0, 0);
-        a.globalCompositeOperation = "source-in";
-        a.fillStyle = ink.land;
-        a.fillRect(0, 0, 1024, 1024);
-        land.current = { colour: ink.land, canvas: c };
-      }
-      ctx.drawImage(land.current.canvas, sx(x0), sy(y1), side, side);
-    }
-    const grow = Math.sqrt(zoom);
-    for (const t of m.towers) {
-      if (t.gone !== null && t.gone <= tick) continue;
-      const r = (t.kind === "guardian" ? 2.5 : t.kind === "patron" ? 5 : 3.5) * px * grow * (ink.small ? 0.8 : 1);
-      ctx.fillStyle = TEAM_COLOUR[t.team];
-      ctx.save();
-      ctx.translate(sx(t.x), sy(t.y));
-      ctx.rotate(Math.PI / 4);
-      ctx.fillRect(-r, -r, r * 2, r * 2);
-      ctx.restore();
-    }
-    const watched = deck.player.slot;
-    // The rest first, then the clip's players, then the one on screen.
-    const order = [...m.players].sort((a, b) => rank(a) - rank(b));
-    function rank(p: Player) {
-      return p.slot === watched ? 2 : deck.cast.includes(p.slot) ? 1 : 0;
-    }
-    for (const p of order) {
-      const i = deck.cast.indexOf(p.slot);
-      const colour = i < 0 ? TEAM_COLOUR[p.team] : deck.colours[i]!;
-      const down = isDead(p, tick);
-      const [x, y] = placeAt(m, p, tick);
-      if (ink.trail && i >= 0 && !down) {
-        ctx.lineWidth = 2 * px;
-        ctx.strokeStyle = colour;
-        let last: [number, number] | null = null;
-        for (let k = 24; k >= 0; k--) {
-          const at = placeAt(m, p, tick - k * 16);
-          if (last && Math.hypot(at[0] - last[0], at[1] - last[1]) < 1500) {
-            ctx.globalAlpha = (1 - k / 24) * 0.8;
-            ctx.beginPath();
-            ctx.moveTo(sx(last[0]), sy(last[1]));
-            ctx.lineTo(sx(at[0]), sy(at[1]));
-            ctx.stroke();
-          }
-          last = at;
-        }
-        ctx.globalAlpha = 1;
-      }
-      const cxp = sx(x), cyp = sy(y);
-      if (down) {
-        const r = 4 * px;
-        ctx.strokeStyle = colour;
-        ctx.lineWidth = 2 * px;
-        ctx.beginPath();
-        ctx.moveTo(cxp - r, cyp - r);
-        ctx.lineTo(cxp + r, cyp + r);
-        ctx.moveTo(cxp + r, cyp - r);
-        ctx.lineTo(cxp - r, cyp + r);
-        ctx.stroke();
-        continue;
-      }
-      const face = !ink.small && i >= 0;
-      const r = (face ? (p.slot === watched ? 14 : 11) : p.slot === watched ? 6 : ink.small ? 3.5 : 5) * px;
-      ctx.beginPath();
-      ctx.arc(cxp, cyp, r + 2 * px, 0, 7);
-      ctx.fillStyle = ink.edge;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cxp, cyp, r, 0, 7);
-      ctx.fillStyle = colour;
-      ctx.fill();
-      const img = face ? head(p.icon) : null;
-      if (img?.complete && img.naturalWidth) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(cxp, cyp, r - 2 * px, 0, 7);
-        ctx.fillStyle = "#15161a";
-        ctx.fill();
-        ctx.clip();
-        ctx.drawImage(img, cxp - r, cyp - r, r * 2, r * 2);
-        ctx.restore();
-      }
-      if (p.slot === watched) {
-        ctx.beginPath();
-        ctx.arc(cxp, cyp, r + 4 * px, 0, 7);
-        ctx.strokeStyle = colour;
-        ctx.lineWidth = 1.5 * px;
-        ctx.stroke();
-      }
-    }
-  };
-  useFrame(deck, draw);
-  useEffect(() => {
-    const again = () => draw(deck.tick);
-    const watch = new ResizeObserver(again);
-    watch.observe(ref.current!);
-    art.addEventListener("load", again);
-    again();
-    // Pictures arrive late the first time.
-    const t = setTimeout(again, 800);
-    return () => {
-      watch.disconnect();
-      art.removeEventListener("load", again);
-      clearTimeout(t);
-    };
-  });
-  return <canvas ref={ref} className={cx("block size-full", className)} />;
-}
-
 /** What the player on screen holds, refreshed as they buy. */
 export function useHeld(deck: Deck) {
   useDeck(deck);
@@ -239,7 +79,7 @@ export function Souls({ deck, className }: { deck: Deck; className?: string }) {
   return <Live deck={deck} className={className} text={(t) => thousands(statsAt(deck.match, deck.player, t).souls)} />;
 }
 
-/** The soul lead over the match as an area, Amber above the line and Sapphire below. */
+/** The soul lead over the match as an area, Hidden King above the line and Archmother below. */
 export function LeadArea({ deck, opacity = 0.5 }: { deck: Deck; opacity?: number }) {
   const { up, down } = useMemo(() => {
     const lead = deck.match.lead;
@@ -269,6 +109,9 @@ export function Playhead({ deck, of, down, className, children }: { deck: Deck; 
 }
 
 export const KINDS: { kind: Kind; label: string }[] = [
+  { kind: "multikill", label: "Multikills" },
+  { kind: "rift", label: "Rift" },
+  { kind: "buff", label: "Buffs" },
   { kind: "fight", label: "Fights" },
   { kind: "gank", label: "Ganks" },
   { kind: "objective", label: "Objectives" },
@@ -279,6 +122,9 @@ export const KINDS: { kind: Kind; label: string }[] = [
 export function KindMark({ kind, size = 10, className }: { kind: Kind; size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 10 10" className={cx("shrink-0", className)} fill="currentColor" aria-label={kind}>
+      {kind === "multikill" && <path d="M0 5 5 0 10 5 7.6 5 5 2.4 2.4 5ZM0 10 5 5 10 10 7.6 10 5 7.4 2.4 10Z" />}
+      {kind === "rift" && <path fillRule="evenodd" d="M5 0A5 5 0 1 1 5 10 5 5 0 1 1 5 0ZM5 2.2A2.8 2.8 0 1 0 5 7.8 2.8 2.8 0 1 0 5 2.2Z" />}
+      {kind === "buff" && <path d="M5 0 9.5 2.5 9.5 7.5 5 10 .5 7.5 .5 2.5Z" />}
       {kind === "fight" && <path d="M5 0 6.2 3.8 10 5 6.2 6.2 5 10 3.8 6.2 0 5 3.8 3.8Z" />}
       {kind === "gank" && <path d="M0 1 6 1 10 5 6 9 0 9 3.5 5Z" />}
       {kind === "objective" && <path d="M5 0 10 5 5 10 0 5Z" />}
@@ -287,12 +133,30 @@ export function KindMark({ kind, size = 10, className }: { kind: Kind; size?: nu
   );
 }
 
+/** A switch per kind. Choosing some shows only those; with none chosen everything is shown. */
+export function KindSwitches({ deck, kinds, flip, className, button }: { deck: Deck; kinds: Set<Kind>; flip: (k: Kind) => void; className?: string; button: (lit: boolean) => string }) {
+  return (
+    <div className={className}>
+      {KINDS.map(({ kind, label }) => {
+        const n = deck.match.moments.filter((m) => m.kinds.includes(kind)).length;
+        return (
+          <button key={kind} aria-pressed={kinds.has(kind)} disabled={!n} title={n ? `Only these, ${n} in the match` : "None in this match"} onClick={() => flip(kind)} className={cx("disabled:opacity-30", button(!kinds.size || kinds.has(kind)))}>
+            <KindMark kind={kind} />
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Moments filtered by kind and by words: a player, hero, team or title. */
-export function useMoments(deck: Deck, start: Kind[] = ["fight", "gank", "objective", "kill"]) {
+export function useMoments(deck: Deck) {
   useDeck(deck);
-  const [kinds, setKinds] = useState<Set<Kind>>(new Set(start));
+  const [kinds, setKinds] = useState<Set<Kind>>(new Set());
   const [words, setWords] = useState("");
-  const list = useMemo(() => findMoments(deck, words).filter((m) => kinds.has(m.kind)), [deck, kinds, words]);
+  // By everything a moment was: a multikill in a rift fight is under both.
+  const list = useMemo(() => findMoments(deck, words).filter((m) => !kinds.size || m.kinds.some((k) => kinds.has(k))), [deck, kinds, words]);
   const flip = (k: Kind) => setKinds((was) => {
     const next = new Set(was);
     if (!next.delete(k)) next.add(k);
@@ -305,9 +169,19 @@ export function findMoments(deck: Deck, words: string): Moment[] {
   const w = words.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!w.length) return deck.match.moments;
   return deck.match.moments.filter((m) => {
-    const text = [m.title, m.note, m.kind, m.team === null ? "" : TEAMS[m.team], clock(deck.match, m.from), ...m.people.slice(0, 4).flatMap((s) => [deck.match.players[s]!.hero, deck.match.players[s]!.name])].join(" ").toLowerCase();
+    const text = [m.title, m.note, ...m.kinds, m.team === null ? "" : TEAMS[m.team], clock(deck.match, m.from), ...m.people.flatMap((s) => [deck.match.players[s]!.hero, deck.match.players[s]!.name])].join(" ").toLowerCase();
     return w.every((x) => text.includes(x));
   });
+}
+
+/** The players who had a part in a moment, on their side's colour. */
+export function People({ deck, m, size, round, max = 6 }: { deck: Deck; m: Moment; size: number; round?: number; max?: number }) {
+  return (
+    <span className="flex shrink-0 items-center gap-0.5">
+      {m.people.slice(0, max).map((s) => <span key={s} title={deck.match.players[s]!.hero}><Portrait player={deck.match.players[s]!} size={size} round={round} /></span>)}
+      {m.people.length > max && <span className="pl-0.5 tabular-nums">+{m.people.length - max}</span>}
+    </span>
+  );
 }
 
 /** Keeps the chosen row in sight. */
