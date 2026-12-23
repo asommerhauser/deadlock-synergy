@@ -61,7 +61,6 @@ function Row({ deck, m }: { deck: Deck; m: Moment }) {
       <span className={cx("w-8 shrink-0 tabular-nums", !on && "text-(--dim)")}>{clock(deck.match, m.from)}</span>
       <span style={{ color: m.team === null ? "currentColor" : TEAM_COLOUR[m.team] }}><KindMark kind={m.kind} /></span>
       <span className="min-w-0 flex-1 truncate">{m.title}</span>
-      {deck.recorded.has(m.id) && <span title="Recorded" className="size-1.5 shrink-0 rounded-full bg-[#e5604d]" />}
     </button>
   );
 }
@@ -72,17 +71,7 @@ function Monitor({ deck }: { deck: Deck }) {
       <div className="absolute inset-0">
         {deck.hasVideo ? <Video deck={deck} show="program" /> : <GameMap deck={deck} zoom={2} ink={{ land: "#3a3e44", edge: "#000", font: cuttingRoom.font, trail: true }} />}
       </div>
-      {!deck.hasVideo && <NotRecorded deck={deck} />}
-    </div>
-  );
-}
-
-function NotRecorded({ deck }: { deck: Deck }) {
-  const r = deck.recording;
-  return (
-    <div className="absolute inset-x-0 bottom-0 flex items-center gap-3 bg-black/70 px-3 py-2" onClick={(e) => e.stopPropagation()}>
-      <span className="flex-1">{r?.id === deck.moment.id ? `Recording view ${r.view + 1} of ${deck.cast.length}` : "No video yet. This is the map."}</span>
-      <button disabled={!!r} onClick={() => deck.record()} className="rounded-[3px] bg-[#e5604d] px-3 py-1.5 font-semibold text-black disabled:opacity-40">Record {deck.cast.length} views</button>
+      {!deck.hasVideo && <p className="absolute inset-x-0 bottom-0 bg-black/70 px-3 py-2">No video. This is the map.</p>}
     </div>
   );
 }
@@ -102,7 +91,7 @@ function Sources({ deck }: { deck: Deck }) {
       <div className="ml-auto flex flex-col items-end justify-between py-0.5">
         <Live deck={deck} className="text-[20px] leading-6 font-semibold" text={(_, n) => clipTime(n)} />
         <div className="flex gap-1">
-          <Tool on={deck.grid} onClick={() => deck.setGrid(!deck.grid)} title="All views (G)">Grid</Tool>
+          {deck.hasVideo && <Tool on={deck.grid} onClick={() => deck.setGrid(!deck.grid)} title="All views (G)">Grid</Tool>}
           <Tool on={deck.loop} onClick={() => deck.setLoop(!deck.loop)} title="Loop">Loop</Tool>
           <Tool on={deck.playing} onClick={() => deck.toggle()} title="Space">{deck.playing ? "Pause" : "Play"}</Tool>
         </div>

@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { SPEEDS, useDeck, useFrame, type Deck } from "../deck";
+import { clockAt, tickAtClock } from "../../replay/site/game-state";
 import { clock, itemsAt, statsAt, TEAMS, type Moment } from "../match";
 import { clipTime, cx, dragAlong, GameMap, ItemTile, KindMark, Live, Playhead, Portrait, seconds, thousands, useInSight, Video } from "../parts";
 
@@ -63,7 +64,7 @@ function Spine({ deck, search }: { deck: Deck; search: () => void }) {
     });
   }, [match]);
   const height = Math.max(y(match.last), ...rows.map((r) => r.top + ROW)) + 20;
-  const minutes = Math.floor((match.last - match.first) / match.tps / 60 / 5);
+  const minutes = Math.floor((clockAt(match, match.last) ?? 0) / 60 / 5);
   return (
     <nav className="flex min-h-0 flex-col bg-(--panel)">
       <div className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-(--line) px-4 py-3">
@@ -75,7 +76,7 @@ function Spine({ deck, search }: { deck: Deck; search: () => void }) {
         <div className="relative" style={{ height }}>
           <div className="absolute inset-y-0 left-1/2 w-px bg-(--line)" />
           {Array.from({ length: minutes + 1 }, (_, i) => (
-            <span key={i} className="absolute left-1/2 z-10 -translate-1/2 bg-(--panel) px-1 text-[12px] text-(--dim) tabular-nums" style={{ top: 14 + i * 5 * PER_MINUTE }}>{i * 5}:00</span>
+            <span key={i} className="absolute left-1/2 z-10 -translate-1/2 bg-(--panel) px-1 text-[12px] text-(--dim) tabular-nums" style={{ top: y(tickAtClock(match, i * 300)) }}>{i * 5}:00</span>
           ))}
           {match.deaths.map(([tick, slot], i) => (
             <span key={i} title={`${match.players[slot]!.hero} died`} className="absolute left-1/2 h-0.5 w-2" style={{ top: y(tick), background: INK[match.players[slot]!.team === 0 ? 1 : 0], marginLeft: match.players[slot]!.team === 0 ? 1 : -8 }} />
@@ -135,21 +136,14 @@ function Card({ deck, slot, i }: { deck: Deck; slot: number; i: number }) {
 }
 
 function Screen({ deck }: { deck: Deck }) {
-  const r = deck.recording;
-  const here = r?.id === deck.moment.id;
   return (
     <div>
       <div className="relative aspect-video bg-black" onClick={(e) => deck.hasVideo && (deck.grid ? deck.pick(deck.viewAt(e, e.currentTarget)) : deck.toggle())}>
-        {deck.hasVideo ? <Video deck={deck} show="program" /> : (
-          <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 text-center text-white">
-            <p>{here ? `Recording view ${r!.view + 1} of ${deck.cast.length}` : "No video of this one yet. The map still plays."}</p>
-            <button disabled={!!r} onClick={() => deck.record()} className="bg-white px-4 py-1.5 font-semibold text-black disabled:opacity-40">Record {deck.cast.length} views</button>
-          </div>
-        )}
+        {deck.hasVideo ? <Video deck={deck} show="program" /> : <p className="absolute inset-0 grid place-content-center text-center text-white">No video of this. It plays on the map.</p>}
       </div>
       <div className="mt-2.5 flex items-center gap-1.5">
         <Btn on onClick={() => deck.toggle()} title="Space">{deck.playing ? "Pause" : "Play"}</Btn>
-        <Btn on={deck.grid} onClick={() => deck.setGrid(!deck.grid)} title="G">All views</Btn>
+        {deck.hasVideo && <Btn on={deck.grid} onClick={() => deck.setGrid(!deck.grid)} title="G">All views</Btn>}
         <Btn on={deck.loop} onClick={() => deck.setLoop(!deck.loop)}>Loop</Btn>
         <Live deck={deck} className="ml-auto text-[17px]" text={(_, n) => `${clipTime(n)}`} />
       </div>
@@ -186,13 +180,13 @@ function Script({ deck }: { deck: Deck }) {
   );
 }
 
-const notes = new Map<number, string>();
+const notes = new WeakMap<Moment, string>();
 
 function Notes({ deck }: { deck: Deck }) {
   return (
     <label className="flex min-h-28 flex-1 flex-col gap-1.5">
       <span className="font-semibold">Notes for the team</span>
-      <textarea defaultValue={notes.get(deck.moment.id)} onChange={(e) => notes.set(deck.moment.id, e.target.value)} placeholder="What should have happened here?" className="flex-1 resize-none border border-(--line) bg-white p-3 outline-none placeholder:text-(--dim) focus:border-(--text)" />
+      <textarea defaultValue={notes.get(deck.moment)} onChange={(e) => notes.set(deck.moment, e.target.value)} placeholder="What should have happened here?" className="flex-1 resize-none border border-(--line) bg-white p-3 outline-none placeholder:text-(--dim) focus:border-(--text)" />
     </label>
   );
 }

@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Bar, BarButton, PlayDemo } from "../app/Bar";
 import { Deck, useDeck } from "./deck";
 import { CoachBoard, coachBoard } from "./looks/CoachBoard";
 import { CuttingRoom, cuttingRoom } from "./looks/CuttingRoom";
 import { Theatre, theatre } from "./looks/Theatre";
-import { clock, type Match } from "./match";
+import { clock } from "./match";
 import { cx, findMoments, KindMark, TEAM_COLOUR } from "./parts";
 
-// Three looks for the workspace over one real match and four placeholder recordings. The bar at the top is part of
-// the mockup, not of any look.
+// Three looks for the workspace, chosen in the app's bar until one is picked for good.
 
 const LOOKS = [{ ...cuttingRoom, View: CuttingRoom }, { ...theatre, View: Theatre }, { ...coachBoard, View: CoachBoard }];
 const first = () => {
@@ -15,28 +15,7 @@ const first = () => {
   return n >= 1 && n <= LOOKS.length ? n - 1 : 0;
 };
 
-let made: Promise<Deck> | null = null;
-const makeDeck = () =>
-  (made ??= fetch("/mock/match.json").then(async (r) => {
-    if (!r.ok || !r.headers.get("content-type")?.includes("json")) throw new Error("No mock match. Run: node scripts/make-mock.mjs");
-    const match = (await r.json()) as Match;
-    const deck = new Deck(match);
-    if (import.meta.env.DEV) Object.assign(window, { deck });
-    // Fetched ahead, so a purchase or a switch of player shows its pictures at once.
-    for (const url of [...Object.values(match.items).map((i) => i.image), ...match.players.map((p) => p.portrait)]) new Image().src = url;
-    void deck.load([1, 2, 3, 4].map((i) => `/test-media/view${i}.mp4`));
-    return deck;
-  }));
-
-export function Workspace() {
-  const [deck, setDeck] = useState<Deck | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => void makeDeck().then(setDeck, (e: unknown) => setError(String(e))), []);
-  if (!deck) return <p className="p-6">{error || "Loading the match"}</p>;
-  return <Ready deck={deck} />;
-}
-
-function Ready({ deck }: { deck: Deck }) {
+export function Workspace({ deck, file, bar }: { deck: Deck; file: string; bar: ReactNode }) {
   useDeck(deck);
   const [look, setLook] = useState(first);
   const [search, setSearch] = useState(false);
@@ -44,10 +23,11 @@ function Ready({ deck }: { deck: Deck }) {
   // Read while drawing, so set before the look mounts.
   deck.colours = colours;
   deck.font = font;
+  useEffect(() => deck.start(), [deck]);
   useEffect(() => {
     localStorage.setItem("look", String(look + 1));
     deck.changed();
-  }, [look]);
+  }, [look, deck]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -78,7 +58,6 @@ function Ready({ deck }: { deck: Deck }) {
         j: () => deck.faster(-1),
         l: () => deck.faster(1),
         k: () => deck.toggle(),
-        r: () => deck.record(),
       };
       const act = does[k] ?? (/^[1-4]$/.test(k) ? () => deck.pick(Number(k) - 1) : null);
       if (!act) return;
@@ -97,10 +76,15 @@ function Ready({ deck }: { deck: Deck }) {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden" style={{ ...vars, fontFamily: font, color: "var(--text)", background: "var(--bg)" }}>
-      <div className="flex h-8 shrink-0 items-center gap-1 bg-[#000] px-2 text-[12px] text-white/70" style={{ fontFamily: '"Segoe UI", sans-serif' }}>
-        {LOOKS.map((l, i) => <button key={l.name} aria-pressed={look === i} onClick={() => setLook(i)} className={cx("rounded px-2.5 py-1", look === i ? "bg-white text-black" : "hover:bg-white/15")}>{l.name}</button>)}
-        <span className="ml-auto">{deck.error ?? "Mockup: the match is real, the videos are stand-ins and recording is pretend"}</span>
-      </div>
+      <Bar>
+        {bar}
+        <span className="mx-2 h-4 w-px bg-white/20" />
+        {LOOKS.map((l, i) => <BarButton key={l.name} on={look === i} onClick={() => setLook(i)}>{l.name}</BarButton>)}
+        <span className="ml-auto flex items-center gap-3">
+          {deck.error}
+          <PlayDemo file={file} />
+        </span>
+      </Bar>
       <main className="min-h-0 flex-1"><View deck={deck} search={() => setSearch(true)} /></main>
       {search && <Search deck={deck} close={() => setSearch(false)} />}
     </div>

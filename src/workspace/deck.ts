@@ -28,8 +28,6 @@ export class Deck {
   /** Every view at once, instead of the one the edit picks. */
   grid = false;
   edit: Stretch[] = [];
-  recorded: Set<number>;
-  recording: { id: number; view: number; done: number } | null = null;
   /** The frame on screen. */
   shown = 0;
   length = 0;
@@ -51,21 +49,31 @@ export class Deck {
   private failures = 0;
   private retry = 0;
   private before = 0;
+  private raf = 0;
   private edits = new Map<number, Stretch[]>();
 
   constructor(readonly match: Match) {
-    const big = [...match.moments].sort((a, b) => b.size - a.size || b.people.length - a.people.length).filter((m) => m.people.length >= VIEWS);
-    this.recorded = new Set([...big.slice(0, 5), ...big.filter((m) => m.kind === "gank").slice(0, 4)].map((m) => m.id));
-    this.moment = big[0]!;
+    const big = [...match.moments].sort((a, b) => b.size - a.size || b.people.length - a.people.length);
+    this.moment = big.find((m) => m.people.length >= VIEWS) ?? big[0]!;
     this.open(this.moment);
-    const loop = (now: number) => {
-      this.step(Math.min(100, now - this.before));
-      this.before = now;
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
   }
 
+  /** Runs the clock while the workspace is on screen. The match has to have a moment. */
+  start() {
+    this.before = performance.now();
+    const loop = (now: number) => {
+      this.raf = requestAnimationFrame(loop);
+      this.step(Math.max(0, Math.min(100, now - this.before)));
+      this.before = now;
+    };
+    this.raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(this.raf);
+      this.playing = false;
+    };
+  }
+
+  /** The clip's recordings, one per view. Nothing records yet, so nothing calls this and every moment plays on the map. */
   async load(urls: string[]) {
     try {
       this.views = await Promise.all(urls.map((u) => View.load(u)));
@@ -79,7 +87,7 @@ export class Deck {
   // What is on
 
   get hasVideo() {
-    return this.recorded.has(this.moment.id);
+    return this.views.length > 0;
   }
   /** Player slots of the clip's views. */
   get cast() {
@@ -109,7 +117,7 @@ export class Deck {
   open(m: Moment) {
     if (this.edit.length) this.edits.set(this.moment.id, this.edit);
     this.moment = m;
-    this.length = Math.min(1790, Math.round(((m.to - m.from) / this.match.tps) * FPS));
+    this.length = Math.round(((m.to - m.from) / this.match.tps) * FPS);
     this.edit = this.edits.get(m.id) ?? [{ from: 0, to: this.length, view: 0, speed: 1, on: true }];
     this.undos = [];
     this.redos = [];
@@ -124,7 +132,7 @@ export class Deck {
   /** Goes to a frame. While dragging this is called far faster than a decoder can jump: only the newest call counts. */
   seek(frame: number) {
     this.want = Math.max(0, Math.min(this.length - 1, Math.round(frame)));
-    if (!this.hasVideo || !this.views.length) {
+    if (!this.hasVideo) {
       this.pos = this.shown = this.want;
       this.want = this.inflight = null;
     }
@@ -213,7 +221,7 @@ export class Deck {
     if (speed) this.change(this.at, { speed });
   }
   setGrid(on: boolean) {
-    this.grid = on;
+    this.grid = on && this.hasVideo;
     this.changed();
   }
   setLoop(on: boolean) {
@@ -225,36 +233,12 @@ export class Deck {
     return this.edit.reduce((n, s) => n + (s.on ? (s.to - s.from) / FPS / s.speed : 0), 0);
   }
 
-  /** Stands in for the recorder: same steps, made-up timing. */
-  record() {
-    if (this.recording || this.hasVideo) return;
-    const id = this.moment.id;
-    const views = this.cast.length;
-    this.recording = { id, view: 0, done: 0 };
-    const timer = setInterval(() => {
-      const r = this.recording!;
-      r.done += 0.05;
-      if (r.done >= 1) {
-        r.done = 0;
-        r.view++;
-      }
-      if (r.view >= views) {
-        clearInterval(timer);
-        this.recording = null;
-        this.recorded = new Set(this.recorded).add(id);
-        if (this.moment.id === id) this.seek(this.shown);
-      }
-      this.changed();
-    }, 100);
-    this.changed();
-  }
-
   // The clock
 
   private step(ms: number) {
     const was = this.shown;
     const wasIn = this.at;
-    const video = this.hasVideo && this.views.length > 0;
+    const video = this.hasVideo;
     if (video) this.settle();
     if (this.playing && this.want === null && this.inflight === null) {
       this.pos += (ms / 1000) * FPS * this.stretch.speed;
@@ -323,7 +307,7 @@ export class Deck {
 
   private paint() {
     // During a jump the old frame is gone, and asking for it would have the views throw away the new one's.
-    if (!this.hasVideo || !this.views.length || this.inflight !== null) return;
+    if (!this.hasVideo || this.inflight !== null) return;
     const frames = this.views.map((v) => v.take(this.shown));
     if (frames.some((f) => !f)) return;
     for (const { canvas, show } of this.surfaces) {

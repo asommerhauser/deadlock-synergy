@@ -1,3 +1,5 @@
+import { clockAt } from "../replay/site/game-state";
+
 export type Kind = "kill" | "gank" | "objective" | "fight";
 
 export interface Player {
@@ -43,11 +45,16 @@ export interface Item {
 }
 
 export interface Match {
-  id: number;
+  /** Null when the replay doesn't say. */
+  id: number | null;
   tps: number;
   first: number;
   last: number;
-  clock0: number;
+  /** The clock's second at tick 0, as a negative; null when the match never started. */
+  start_clock: number | null;
+  /** Paused stretches [from, to], in ticks. The clock stands still in them. */
+  pauses: [number, number][];
+  winner: 0 | 1 | null;
   bounds: [number, number, number, number];
   /** Ticks between positions. */
   sample: number;
@@ -83,6 +90,6 @@ export function statsAt(m: Match, p: Player, tick: number) {
 
 /** "14:05" on the match clock. */
 export function clock(m: Match, tick: number) {
-  const s = Math.max(0, Math.floor((tick - m.first) / m.tps + m.clock0));
+  const s = Math.max(0, Math.floor(clockAt(m, tick) ?? (tick - m.first) / m.tps));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }

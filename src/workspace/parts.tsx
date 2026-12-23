@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointer, type ReactNode } from "react";
+import midtown from "../assets/midtown.webp";
 import { FPS } from "../player/view";
 import { useDeck, useFrame, type Deck } from "./deck";
 import { clock, isDead, itemsAt, placeAt, statsAt, TEAMS, type Kind, type Moment, type Player } from "./match";
@@ -43,7 +44,7 @@ export function dragAlong(e: RPointer<HTMLElement>, move: (at: number, first: bo
 }
 
 const art = new Image();
-art.src = "/mock/midtown.webp";
+art.src = midtown;
 const heads = new Map<string, HTMLImageElement>();
 function head(url: string) {
   let img = heads.get(url);

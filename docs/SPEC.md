@@ -2,9 +2,9 @@
 
 A Windows app for Deadlock. Clip a moment from a replay, get every player's view of it starting on the same tick, switch between them, chop it up, slow it down, tag it, find it again, and export it as a normal or vertical video.
 
-Everything runs and stays on your PC. There is no site, account or upload.
+Everything runs and stays on your PC. Nothing is uploaded. Signing in to outeranomaly.gg is optional, and only lists its teams' tournament games.
 
-Status: draft, 2026-12-23. Decided: Tauri, with React, TypeScript and CSS for the interface. Nothing else here is decided or built. It replaces `docs/CLIPS_SPEC.md` in deadlock-scrim-manager, which put half of this on the site.
+Status: draft, 2026-12-23. Decided: Tauri, with React, TypeScript and CSS for the interface. Built so far: the games screen (download a replay, read it, open it), and three looks for the workspace over a real match, without video. Nothing else here is decided or built. It replaces `docs/CLIPS_SPEC.md` in deadlock-scrim-manager, which put half of this on the site.
 
 ## What you can do
 
@@ -38,7 +38,7 @@ The videos are never changed. An edit is only the list, so it is instant, can be
 | Playback, editing, vertical preview | TypeScript, video decoded on the graphics card |
 | Export | Drawn by the same code as the preview, encoded on the graphics card |
 
-**Reading replays.** The site's parser already gives each player's position, facing, items, abilities, kills and deaths, plus objectives, waves and fog of war, by tick. It also has the rules for rotations and ganks. Reuse it first and time it on a full replay. Rewrite it in Rust only if it is too slow.
+**Reading replays.** The site's parser already gives each player's position, facing, items, abilities, kills and deaths, plus objectives, waves and fog of war, by tick. It also has the rules for rotations and ganks. It is copied into `src/replay/site` and runs in a worker. A 36 minute match (371 MB) takes about 10 seconds the first time, and opens in under 0.1 seconds after that, so there is no need to rewrite it in Rust.
 
 **Speed targets:**
 
@@ -145,7 +145,7 @@ Modelled on Deadlock Night Shift's Short [a9K-T6aRwGE](https://www.youtube.com/s
 
 ## Going online
 
-Only to download a replay, names and pictures. Nothing is sent about your clips. Opening a replay file, recording, editing and exporting work offline once the pictures are saved.
+Only to download a replay, names and pictures, and to list teams and games from outeranomaly.gg when signed in there. The app only reads from the site. Nothing is sent about your clips. Opening a replay file, recording, editing and exporting work offline once the pictures are saved.
 
 ## Risks
 
@@ -159,7 +159,7 @@ Only to download a replay, names and pictures. Nothing is sent about your clips.
 ## Order
 
 1. **Prove it by hand.** In the console: open a replay, jump to a tick, follow three players by top bar number, while paused and after another jump. If this fails, views have to come from players' own recordings.
-2. **Prove the speed.** Four 1080p60 videos in sync: passed inside Tauri. The parser timed on a full replay: not done.
+2. **Prove the speed.** Four 1080p60 videos in sync: passed inside Tauri. The parser on a full replay: about 10 seconds.
 3. **Record.** One player, then several lined up.
 4. **Library and playback.** Moments, titles, tags, search, switching views, editing.
 5. **Export,** 16:9 and vertical.
@@ -170,6 +170,6 @@ The vertical layout needs only one video and one parsed replay, so it can be bui
 ## To decide
 
 - Just for you, or handed to other people later? That decides installers, signing and updates.
-- Share the parser with the site as a package, or copy it here? A copy is quicker, but game updates then need fixing twice.
+- Share the parser with the site as a package? It is a copy for now (`src/replay/site/README.md` says of what), so game updates need fixing twice.
 - Sound: the game only, or team voice as well?
 - Should the most important moments record on their own after every match?

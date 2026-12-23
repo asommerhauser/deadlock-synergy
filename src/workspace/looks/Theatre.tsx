@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SPEEDS, useDeck, type Deck } from "../deck";
 import { clock, TEAMS } from "../match";
-import { cx, dragAlong, GameMap, ItemTile, Kda, KindMark, LeadArea, Live, matchShare, Playhead, Portrait, seconds, Souls, TEAM_COLOUR, useHeld, useInSight, useMoments, Video } from "../parts";
+import { cx, dragAlong, GameMap, ItemTile, Kda, KindMark, LeadArea, Live, matchShare, Playhead, Portrait, Souls, TEAM_COLOUR, useHeld, useInSight, useMoments, Video } from "../parts";
 
 // Look 2. The footage is the window. Everything else floats over it and leaves while you watch.
 
@@ -57,7 +57,7 @@ export function Theatre({ deck, search }: { deck: Deck; search: () => void }) {
 
       <div className={cx("absolute inset-x-0 bottom-0 bg-linear-to-t from-black via-black/75 to-transparent px-5 pt-24 pb-4", fade, "pointer-events-none")}>
         <div className="pointer-events-auto">
-          {!deck.hasVideo && <Record deck={deck} />}
+          {!deck.hasVideo && <p className="mb-6 text-center">No video, so this is the map.</p>}
           <div className="mb-3 flex items-end gap-5">
             <Cast deck={deck} />
             <Build deck={deck} />
@@ -68,21 +68,6 @@ export function Theatre({ deck, search }: { deck: Deck; search: () => void }) {
       </div>
 
       <Drawer deck={deck} open={list} close={() => setList(false)} search={search} />
-    </div>
-  );
-}
-
-function Record({ deck }: { deck: Deck }) {
-  const r = deck.recording;
-  const here = r?.id === deck.moment.id;
-  return (
-    <div className="mb-6 flex items-center justify-center gap-4">
-      <p>{here ? `Recording view ${r!.view + 1} of ${deck.cast.length}` : "Not recorded yet, so this is the map."}</p>
-      {here ? (
-        <span className="h-1.5 w-40 overflow-hidden rounded-full bg-white/20"><span className="block h-full bg-white" style={{ width: `${((r!.view + r!.done) / deck.cast.length) * 100}%` }} /></span>
-      ) : (
-        <button disabled={!!r} onClick={() => deck.record()} className="rounded-full bg-white px-5 py-2 font-semibold text-black disabled:opacity-40">Record {deck.cast.length} views</button>
-      )}
     </div>
   );
 }
@@ -100,7 +85,7 @@ function Cast({ deck }: { deck: Deck }) {
           </button>
         );
       })}
-      <Pill on={deck.grid} onClick={() => deck.setGrid(!deck.grid)} title="All views (G)">All four</Pill>
+      {deck.hasVideo && <Pill on={deck.grid} onClick={() => deck.setGrid(!deck.grid)} title="All views (G)">All four</Pill>}
     </div>
   );
 }
@@ -185,7 +170,7 @@ function DrawerRow({ deck, id, done }: { deck: Deck; id: number; done: () => voi
   return (
     <button ref={ref} onClick={() => { deck.open(m); done(); }} className={cx("flex w-full scroll-my-24 items-center gap-3 rounded-xl px-3 py-2.5 text-left", on ? "bg-white text-black" : "hover:bg-white/10")}>
       <span className="flex -space-x-2.5">{m.people.slice(0, 3).map((s) => <Portrait key={s} player={deck.match.players[s]!} size={32} />)}</span>
-      <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{m.title}</b><span className={on ? "text-black/60" : "text-(--dim)"}>{clock(deck.match, m.from)}, {seconds(((m.to - m.from) / 64) * 60)}{deck.recorded.has(m.id) && ", recorded"}</span></span>
+      <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{m.title}</b><span className={on ? "text-black/60" : "text-(--dim)"}>{clock(deck.match, m.from)}, {((m.to - m.from) / deck.match.tps).toFixed(1)}s</span></span>
     </button>
   );
 }
