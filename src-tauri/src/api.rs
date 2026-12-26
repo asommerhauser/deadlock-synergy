@@ -63,6 +63,14 @@ pub async fn find_players(http: State<'_, Http>, name: String) -> Result<Vec<Val
   Ok(http.get(&format!("players/steam-search?limit=8&search_query={name}")).await?.unwrap_or_default())
 }
 
+/// When a match started, as the API writes it: "2024-04-29 06:28:34", in UTC. None for one it doesn't have, as most
+/// private lobbies.
+#[tauri::command]
+pub async fn match_started(http: State<'_, Http>, match_id: u64) -> Result<Option<String>, String> {
+  let found: Option<Vec<Value>> = http.get(&format!("matches/metadata?match_ids={match_id}&include_info=true&limit=1")).await?;
+  Ok(found.and_then(|list| list.first()?.get("start_time")?.as_str().map(String::from)))
+}
+
 #[derive(Serialize)]
 pub struct Assets {
   heroes: Value,

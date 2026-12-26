@@ -18,6 +18,8 @@ interface Tournament {
   id: number;
   name: string;
   parent_id: number | null;
+  series_id: number | null;
+  image: string | null;
   game_ids: number[];
 }
 interface Game {
@@ -63,6 +65,57 @@ function ask<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
 }
 /** After signing in, possibly as someone who sees other teams. */
 export const forget = () => kept.clear();
+
+export interface SideTeam {
+  name: string;
+  image: string | null;
+}
+export interface WhoPlayed {
+  /** Hidden King's side first. Null: not a team on the site. */
+  teams: [SideTeam | null, SideTeam | null];
+  /** Those teams' IDs on the site. */
+  ids: [number | null, number | null];
+  /** When the match started. Null: the site doesn't have it. */
+  started_at: string | null;
+  /** What the site calls the players, by account. */
+  names: Record<string, string>;
+}
+export const whoPlayed = (matchId: number) => invoke<WhoPlayed>("site_game_teams", { matchId });
+
+/** The longest two games of one series start apart, in ms. */
+export const SERIES_GAP = 6 * 3600_000;
+/**
+ * Which game of its series a match was, from 1: a series is the games two teams played back to back, as the site's
+ * brackets read them. Null when the site doesn't have both teams, or the match isn't among their games.
+ */
+export async function gameOfSeries(matchId: number, [a, b]: [number | null, number | null]): Promise<number | null> {
+  if (a === null || b === null) return null;
+  const { games } = await ask<{ games: Game[] }>("site_team_games", { teamId: a });
+  const played = games.map((g) => ({ id: g.game_id, other: g.opponent, at: Date.parse(g.started_at) })).sort((x, y) => x.at - y.at);
+  const at = played.findIndex((g) => g.id === matchId);
+  if (at < 0 || played[at]!.other !== b) return null;
+  let first = at;
+  while (first > 0 && played[first - 1]!.other === b && played[first]!.at - played[first - 1]!.at < SERIES_GAP) first--;
+  return at - first + 1;
+}
+
+export interface PlayedIn {
+  /** The whole event's name, and the qualifier of it the match was in: "" for the main event. */
+  name: string;
+  stage: string;
+  image: string | null;
+}
+/** The tournament a match was in, or null for none. */
+export async function playedIn(matchId: number): Promise<PlayedIn | null> {
+  const tournaments = await ask<Tournament[]>("site_tournaments");
+  const own = tournaments.find((t) => t.game_ids.includes(matchId));
+  if (!own) return null;
+  const stages = [own];
+  for (let up; (up = tournaments.find((t) => t.id === stages[0]!.parent_id)) && !stages.includes(up); ) stages.unshift(up);
+  const [top, ...under] = stages as [Tournament, ...Tournament[]];
+  const series = top.image || top.series_id === null ? undefined : (await ask<{ id: number; image: string | null }[]>("site_series")).find((s) => s.id === top.series_id);
+  return { name: top.name, stage: under.map((t) => t.name).join(", "), image: top.image ?? series?.image ?? null };
+}
 
 export const topTeams = () => ask<Team[]>("site_teams");
 

@@ -28,7 +28,7 @@ const OBJECTIVE_RANGE = 4500;
 const SETUP_S = 12;
 const SETUP_RANGE = 2200;
 
-const BUFF_NAME: Record<string, string> = { gun: "Weapon buff", casting: "Spirit buff", survival: "Survival buff", movement: "Movement buff" };
+export const BUFF_NAME: Record<string, string> = { gun: "Weapon buff", casting: "Spirit buff", survival: "Survival buff", movement: "Movement buff" };
 const OBJECTIVE_NAME: Partial<Record<string, string>> = { guardian: "Guardian", walker: "Walker", shrine: "Shrine", mid_boss: "Mid boss" };
 const TIMES = ["", "", "double kill", "triple kill", "quad kill", "penta kill", "team wipe"];
 export const multikillName = (n: number) => TIMES[Math.min(n, 6)]!;
@@ -296,7 +296,7 @@ export function findMoments(s: GameState, sideNames: readonly [string, string], 
     const mother = f.list.length - king;
     const single = f.list.length === 1 ? f.list[0]! : null;
     if (!single) f.kinds.add("fight");
-    const order: Kind[] = ["rift", "multikill", "gank", "buff", "fight", "objective", "kill"];
+    const order: Exclude<Kind, "death" | "map" | "opening" | "ending">[] = ["rift", "multikill", "gank", "buff", "fight", "objective", "kill"];
     if (!f.kinds.size || (single && !f.kinds.has("rift") && !f.kinds.has("gank"))) f.kinds.add("kill");
     const kinds = order.filter((k) => f.kinds.has(k));
     const kind = kinds[0]!;

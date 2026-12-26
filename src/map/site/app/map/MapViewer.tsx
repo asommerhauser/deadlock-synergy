@@ -1,8 +1,8 @@
 import { LANES, farmSpots, laneName, lifeAt, priorityAt, priorityRun, seerAt, seerRun, seerText, tickAtClock, timeUp, timeUpEach, timeUpShare, type FarmKind, type GsKind, type AirAt, type GsTeam, type PriorityRun, type SeerRun } from "@dsm/shared";
-import { Ban, BookOpen, ChartLine, Eye, EyeOff, FastForward, Map as MapIcon, Package, Pause, Play, Radar, Rewind, Route, ShoppingBag, Swords, Type, UserRound, Waves, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Ban, BookOpen, ChartLine, Eye, EyeOff, FastForward, Map as MapIcon, Package, Pause, Play, Radar, Rewind, Route, ShoppingBag, Swords, Type, UserRound, Waves, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import type { Moment } from "../../../../workspace/match";
-import { HighlightMarks, HighlightsMenu } from "../../../Highlights";
+import type { Range } from "../../../range";
 import { cn } from "../../lib/utils";
 import { Button } from "../components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
@@ -25,7 +25,8 @@ import { BOX_KINDS, BOX_NAME, backIn, campAt, clockOf, clockText, countdown, dea
 
 // A match on the map at any moment: the map nearly full screen, each side's numbers at that moment beside it, and the
 // whole match under it to scrub through. The site's page (apps/site/src/app/map/MapViewer.tsx) without its loading and
-// its phone layout, and with the match's highlights: a menu of them, and their marks over the scrubber.
+// its phone layout. What is this app's own goes under it, and is given the playback; only the clip being made is marked
+// on the scrubber.
 
 const SPEEDS = [1, 2, 4, 8, 16, 32].map((s) => ({ value: String(s), label: `${s}×` }));
 const VIEWS = [
@@ -130,18 +131,24 @@ function usePlayback(state: MapState, at: number) {
   return { tick, start, shown, playing, speed, setSpeed, seek, toggle };
 }
 
-export function MapViewer({ state, id, at, moments, moment, opens, onMoment }: {
+export type Playback = ReturnType<typeof usePlayback>;
+
+export function MapViewer({ state, id, title, at, moment, opens, range, onBack, children }: {
   state: MapState;
   /** What its drawing is kept under. */
   id: string;
+  title: string;
   /** The tick to open on. */
   at: number;
-  moments: Moment[];
-  /** The highlight that is open: only its players stand out while it is on. */
+  /** The highlight that is open. */
   moment: Moment;
   /** Goes up each time a highlight is opened, the same one again included. */
   opens: number;
-  onMoment: (m: Moment) => void;
+  /** The clip being made. */
+  range: Range | null;
+  onBack: () => void;
+  /** Under the site's own page. `go` shows a highlight. */
+  children: (play: Playback, go: (m: Moment) => void) => ReactNode;
 }) {
   const heroes = useHeroes();
   const play = usePlayback(state, at);
@@ -190,8 +197,6 @@ export function MapViewer({ state, id, at, moments, moment, opens, onMoment }: {
     go(moment);
   });
   const t = play.shown;
-  const cast = useMemo(() => new Map(moment.people.map((slot) => [slot, null])), [moment]);
-  const inMoment = t >= moment.from && t <= moment.to;
   const { tps, last } = state.raw;
   const over = t >= last && state.raw.winner !== null;
   // SEER as the match goes; a map from before farm was recorded has none.
@@ -235,15 +240,22 @@ export function MapViewer({ state, id, at, moments, moment, opens, onMoment }: {
 
   return (
     <>
-      <header className="grid h-14 shrink-0 grid-cols-[minmax(auto,1fr)_auto_minmax(auto,1fr)] items-center gap-4 border-b bg-card/50 px-3 max-[1200px]:gap-2">
+      {/* Under 1200px, narrower than the site shows it, the title and the counts make room, and under 1100px the logos. */}
+      <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-b bg-card/50 px-3 max-[1200px]:grid-cols-[minmax(auto,1fr)_auto_minmax(auto,1fr)] max-[1200px]:gap-2">
         <div className="flex min-w-0 items-center gap-2">
+          <Button size="icon-sm" variant="ghost" onClick={onBack} title="Back" aria-label="Back">
+            <ArrowLeft />
+          </Button>
+          <span className="min-w-0 truncate text-sm font-semibold max-[1200px]:hidden" title={title}>
+            {title}
+          </span>
+          <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border max-[1200px]:hidden" />
           <div className="shrink-0" {...keepKeys}>
             <Segmented value={view} onChange={setView} options={VIEW_TABS} aria-label="View" className="flex-nowrap" />
           </div>
         </div>
         <Scoreboard state={state} t={t} run={run} priority={priority} />
         <div className="flex items-center justify-end gap-2">
-          <HighlightsMenu state={state} moments={moments} moment={moment} heroes={heroes} onShow={(m) => (m === moment ? go(m) : onMoment(m))} />
           <RotationsMenu state={state} list={moves} heroes={heroes} onShow={(r) => show(rotationStart(state.raw, r), r, r.slot)} />
           <DroppedWaves state={state} onShow={show} />
           {(view === "map" || view === "control") && <Legend control={view === "control"} state={state} />}
@@ -254,7 +266,7 @@ export function MapViewer({ state, id, at, moments, moment, opens, onMoment }: {
         {view !== "versus" && <TeamPanel {...panel} priority={priority} team={0} won={over && state.raw.winner === 0} />}
         <div className="min-w-0 flex-1">
           {other ?? (
-            <MapCanvas state={state} tick={play.tick} heroes={heroes} layers={layers} control={view === "control"} fog={fog} drawing={drawing} marks={marks} focus={focus} onHover={setHovered} cast={view === "map" && inMoment ? cast : undefined}>
+            <MapCanvas state={state} tick={play.tick} heroes={heroes} layers={layers} control={view === "control"} fog={fog} drawing={drawing} marks={marks} focus={focus} onHover={setHovered}>
               <DrawPanel drawing={drawing} />
               {view === "map" && (
                 <div className={cn(FLOAT, "absolute bottom-3 left-3 w-36 p-1.5")} {...keepKeys}>
@@ -288,10 +300,9 @@ export function MapViewer({ state, id, at, moments, moment, opens, onMoment }: {
           <span className="font-semibold">{clockText(clockOf(state, t))}</span>
           <span className="text-muted-foreground"> / {clockText(clockOf(state, last))}</span>
         </div>
-        <Scrubber state={state} t={t} onSeek={play.seek}>
-          <HighlightMarks state={state} moments={moments} moment={moment} onShow={(m) => (m === moment ? go(m) : onMoment(m))} />
-        </Scrubber>
+        <Scrubber state={state} t={t} onSeek={play.seek} range={range} />
       </footer>
+      {children(play, go)}
     </>
   );
 }
@@ -309,7 +320,7 @@ function Scoreboard({ state, t, run, priority, small }: { state: MapState; t: nu
         return (
           <div key={team} className={cn("flex items-center", small ? "gap-2" : "gap-3", team === 1 && "order-3 flex-row-reverse")}>
             {state.sides[team].logo && (
-              <span className={cn("shrink-0", small ? "[&>*]:size-6" : "[&>*]:size-9")} title={state.sides[team].name}>
+              <span className={cn("shrink-0 max-[1100px]:hidden", small ? "[&>*]:size-6" : "[&>*]:size-9")} title={state.sides[team].name}>
                 {state.sides[team].logo}
               </span>
             )}
@@ -751,7 +762,7 @@ function Farm({ state, side, t, marks }: { state: MapState; side: GsTeam; t: num
 // ---- the scrubber
 
 /** The whole match: the souls lead as its shape, deaths and fallen objectives as marks, and the moment shown. */
-function Scrubber({ state, t, onSeek, children }: { state: MapState; t: number; onSeek: (tick: number) => void; /** Over the bar, on its scale. */ children?: ReactNode }) {
+function Scrubber({ state, t, onSeek, range }: { state: MapState; t: number; onSeek: (tick: number) => void; /** The clip being made. */ range: Range | null }) {
   const { first, last, tps } = state.raw;
   const span = Math.max(1, last - first);
   const bar = useRef<HTMLDivElement>(null);
@@ -783,9 +794,9 @@ function Scrubber({ state, t, onSeek, children }: { state: MapState; t: number; 
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      {children}
       <div
         ref={bar}
+        data-scrubber
         className="relative h-10 cursor-pointer touch-none rounded-md border bg-background"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -833,6 +844,7 @@ function Scrubber({ state, t, onSeek, children }: { state: MapState; t: number; 
             );
           })}
         </svg>
+        {range && <div className="pointer-events-none absolute inset-y-0 min-w-1 rounded-[2px] bg-primary/35 ring-1 ring-primary" style={{ left: `${((range.from - first) / span) * 100}%`, width: `${((range.to - range.from) / span) * 100}%` }} />}
         {/* What is still to come is dimmed; the handle stands on the moment shown. */}
         <div className="pointer-events-none absolute inset-y-0 right-0 rounded-r-[5px] bg-background/40" style={{ left: `${((t - first) / span) * 100}%` }} />
         <div className="pointer-events-none absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground" style={{ left: `${((t - first) / span) * 100}%` }}>
@@ -960,6 +972,11 @@ function Legend({ control, state, inline }: { control: boolean; state: MapState;
             <ul className={MARKS}>
               <Mark mark={<span className="h-1 w-5 opacity-50" style={{ background: TEAMS[0].color }} />}>Lane held</Mark>
               <Mark mark={<span className="h-1.5 w-5 rounded-full" style={{ background: TEAMS[0].color }} />}>Wave</Mark>
+              {LANES.map((l) => (
+                <Mark key={`${l.id} tag`} mark={<span className="grid size-3.5 place-items-center rounded-[3px] text-[9px] leading-none font-extrabold text-[#0b0c0f]" style={{ background: l.color }}>{l.name[0]}</span>}>
+                  {l.name} lane
+                </Mark>
+              ))}
               {LANES.map((l) => (
                 <Mark key={l.id} mark={<span className="h-4 w-1 rounded-full" style={{ background: l.color }} />}>
                   {l.name} player

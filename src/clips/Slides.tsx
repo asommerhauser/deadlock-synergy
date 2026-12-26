@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { library, useLibrary } from "../app/library";
 import { cx, KindMark, TEAM_COLOUR } from "../workspace/parts";
+import { BoardView } from "../sequence/BoardView";
 import { Player } from "./Player";
 import { lasts, type Showing } from "./Stage";
-import { clips, momentOf, type Presentation, type Slide } from "./store";
-import { Button, field, Name, present } from "./ui";
+import { boardName, clips, momentOf, type Presentation, type Slide } from "./store";
+import { Button, field, Name, present, watch } from "./ui";
 
 // Putting a presentation together: its slides in order, and the chosen one on the right with its title and notes.
 
@@ -18,7 +19,7 @@ export function Slides({ p }: { p: Presentation }) {
   const index = Math.max(0, p.slides.findIndex((s) => s.id === at));
   const slide = p.slides[index];
   const found = p.slides.map((s) => (s.clip ? clips.find(s.clip) : undefined));
-  const files = [...new Set(found.flatMap((f) => (f ? [f.file] : [])))];
+  const files = [...new Set(p.slides.flatMap((s) => clips.fileOf(s) ?? []))];
   const unread = files.filter((f) => !library.ready(f));
   const total = found.reduce((n, f) => n + (f?.seconds ?? 0), 0);
   const remove = (s: Slide) => {
@@ -47,12 +48,13 @@ export function Slides({ p }: { p: Presentation }) {
           <div className="flex items-center gap-2">
             <Name label="Presentation name" value={p.name} onChange={(name) => clips.changePresentation(p.id, () => ({ name }))} className="-ml-1.5 flex-1 px-1.5 text-[17px] leading-6 font-semibold" />
             <Button onClick={() => clips.removePresentation(p.id)}>Delete</Button>
+            <Button disabled={!p.slides.length} title="All of it as one video, with fades between the clips, to watch or to export" onClick={() => watch(p.id)}>Game view</Button>
             <Button strong disabled={!p.slides.length} onClick={() => present(p.id)}>Present</Button>
           </div>
           <div className="flex items-center gap-2">
             <p className="flex-1 truncate text-(--dim) tabular-nums">{p.slides.length} {p.slides.length === 1 ? "slide" : "slides"}{files.length > 0 && `, ${files.length} ${files.length === 1 ? "game" : "games"}, about ${Math.floor(total / 60)}:${String(Math.round(total % 60)).padStart(2, "0")} of clips`}</p>
             <Button onClick={() => setAt(clips.addText(p.id, slide?.id ?? null))} title="A slide of only words, to open with or to go between games">Add text slide</Button>
-            <Button onClick={() => { clips.pickFor(p.id); clips.go({ on: "all" }); }}>Add clips</Button>
+            <Button onClick={() => { clips.pickFor(p.id); clips.go({ on: "saved" }); }}>Add clips</Button>
           </div>
           {unread.length > 0 && !job && (
             <div className="flex items-center gap-3 rounded-[3px] bg-[#4a3a1b] px-3 py-1.5">
@@ -86,8 +88,8 @@ export function Slides({ p }: { p: Presentation }) {
                   <span className="w-6 shrink-0 text-right text-[15px] tabular-nums opacity-60">{i + 1}</span>
                   <span className="grid w-3 shrink-0 place-items-center" style={{ color: on || !f || f.team === null ? "currentColor" : TEAM_COLOUR[f.team] }}>{f && <KindMark kind={f.kind} size={11} />}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{s.title || (f ? clips.titleOf(f) : "Untitled text slide")}</span>
-                    <span className="block truncate opacity-60">{f ? `${clips.gameName(f.file)}, ${f.at}` : s.clip ? "This clip is gone" : s.notes || "Text"}</span>
+                    <span className="block truncate font-semibold">{s.title || (f ? clips.titleOf(f) : s.board ? boardName(s) : "Untitled text slide")}</span>
+                    <span className="block truncate opacity-60">{f ? clips.placeOf(f) : s.clip ? "This clip is gone" : s.board ? clips.gameLabel(s.board) : s.notes || "Text"}</span>
                   </span>
                   <span className="shrink-0 tabular-nums opacity-60">{f && lasts(f)}</span>
                 </button>
@@ -99,7 +101,7 @@ export function Slides({ p }: { p: Presentation }) {
               </li>
             );
           })}
-          {!p.slides.length && <li className="p-4 text-(--dim)">No slides yet. Press Add clips to pick some from any of your games, or drag clips onto this presentation's name.</li>}
+          {!p.slides.length && <li className="p-4 text-(--dim)">No slides yet. Press Add clips to pick from the ones you've saved, or drag clips onto this presentation's name.</li>}
         </ol>
       </section>
       <aside className="min-h-0 overflow-y-auto bg-(--panel)">{slide && <SlideDetail key={slide.id} p={p} slide={slide} at={index} />}</aside>
@@ -113,6 +115,16 @@ function SlideDetail({ p, slide, at }: { p: Presentation; slide: Slide; at: numb
   const clip = slide.clip ? clips.find(slide.clip) : undefined;
   const put = (to: Partial<Slide>) => clips.changePresentation(p.id, (x) => ({ slides: x.slides.map((s) => (s.id === slide.id ? { ...s, ...to } : s)) }));
   const own = game && clip ? game.open.deck?.work.note(momentOf(game.open.match, clip)) : "";
+  if (slide.board)
+    return (
+      <div>
+        <BoardView key={String(library.ready(slide.board))} file={slide.board} page={slide.page} className="aspect-video w-full bg-black" />
+        <div className="flex flex-col items-start gap-3 p-4">
+          <p><b className="block font-semibold">{boardName(slide)}</b><span className="text-(--dim)">{clips.gameLabel(slide.board)}, at the end of the game</span></p>
+          <Button onClick={() => present(p.id, at)}>Present from here</Button>
+        </div>
+      </div>
+    );
   return (
     <div>
       {clip && <Player clip={clip} onOpen={setGame} />}

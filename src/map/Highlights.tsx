@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
-import type { Kind, Moment } from "../workspace/match";
-import { KindMark, KINDS } from "../workspace/parts";
+import { named, type Kind, type Moment } from "../workspace/match";
+import { KindMark, MATCH_KINDS } from "../workspace/parts";
 import { Button } from "./site/app/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./site/app/components/ui/popover";
 import { FLOAT } from "./site/app/map/menu";
@@ -11,26 +11,27 @@ import { TEAMS } from "./site/app/stats/format";
 import { HeroIcon, type Hero } from "./site/app/stats/heroes";
 import { cn } from "./site/lib/utils";
 
-// The match's highlights in the map window: a menu beside the site's own two, and their marks over the scrubber.
+// The match's highlights in the map window's strip: a menu, and their marks along the match.
 
 const colour = (m: Moment) => (m.team === null ? "var(--foreground)" : TEAMS[m.team].color);
-const OPTIONS: { value: Kind | "all"; label: string }[] = [{ value: "all", label: "All" }, ...KINDS.map((k) => ({ value: k.kind, label: k.label }))];
+const say = (state: MapState, text: string) => named(text, [state.sides[0].name, state.sides[1].name]);
 
-export function HighlightsMenu({ state, moments, moment, heroes, onShow }: { state: MapState; moments: Moment[]; moment: Moment; heroes: Map<number, Hero>; onShow: (m: Moment) => void }) {
+export function HighlightsMenu({ state, moments, titleOf, moment, heroes, onShow }: { state: MapState; moments: Moment[]; titleOf: (m: Moment) => string; moment: Moment; heroes: Map<number, Hero>; onShow: (m: Moment) => void }) {
   const [kind, setKind] = useState<Kind | "all">("all");
+  const options: { value: Kind | "all"; label: string }[] = [{ value: "all", label: "All" }, ...MATCH_KINDS.filter((k) => k.kind !== "map" || moments.some((m) => m.kind === "map")).map((k) => ({ value: k.kind, label: k.label }))];
   const rows = kind === "all" ? moments : moments.filter((m) => m.kinds.includes(kind));
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline" className="h-7 shrink-0 gap-1.5 px-2.5 text-xs" title="Multikills, rift fights, bridge buffs and the rest of what happened">
           Highlights
-          <span className="rounded-sm bg-muted px-1 text-[11px] max-[1200px]:hidden leading-4 text-muted-foreground tabular-nums">{moments.length}</span>
+          <span className="rounded-sm bg-muted px-1 text-[11px] leading-4 text-muted-foreground tabular-nums">{moments.length}</span>
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="flex max-h-[70vh] w-[30rem] flex-col p-0 text-xs">
+      <PopoverContent align="start" side="top" className="flex max-h-[70vh] w-[30rem] flex-col p-0 text-xs">
         <div className="border-b p-3">
-          <Segmented<Kind | "all"> value={kind} onChange={setKind} options={OPTIONS} size="sm" aria-label="Which highlights" />
+          <Segmented<Kind | "all"> value={kind} onChange={setKind} options={options} size="sm" aria-label="Which highlights" />
         </div>
         <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5">
           {rows.map((m) => (
@@ -44,8 +45,8 @@ export function HighlightsMenu({ state, moments, moment, heroes, onShow }: { sta
                 <span className="w-9 shrink-0 font-medium tabular-nums">{clockText(clockOf(state, m.from))}</span>
                 <span style={{ color: colour(m) }}><KindMark kind={m.kind} /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{m.title}</span>
-                  {m.note && <span className="block truncate text-muted-foreground" title={m.note}>{m.note}</span>}
+                  <span className="block truncate font-medium">{titleOf(m)}</span>
+                  {m.note && <span className="block truncate text-muted-foreground" title={say(state, m.note)}>{say(state, m.note)}</span>}
                 </span>
                 <span className="flex shrink-0 gap-0.5">
                   {m.people.slice(0, 5).map((slot) => <HeroIcon key={slot} id={state.players[slot]?.hero_id} heroes={heroes} size="xs" title={state.players[slot]?.name} />)}
@@ -61,7 +62,7 @@ export function HighlightsMenu({ state, moments, moment, heroes, onShow }: { sta
   );
 }
 
-export function HighlightMarks({ state, moments, moment, onShow }: { state: MapState; moments: Moment[]; moment: Moment; onShow: (m: Moment) => void }) {
+export function HighlightMarks({ state, moments, titleOf, moment, onShow }: { state: MapState; moments: Moment[]; titleOf: (m: Moment) => string; moment: Moment; onShow: (m: Moment) => void }) {
   const [over, setOver] = useState<Moment | null>(null);
   const { first, last } = state.raw;
   const left = (m: Moment) => ((m.from - first) / Math.max(1, last - first)) * 100;
@@ -71,7 +72,7 @@ export function HighlightMarks({ state, moments, moment, onShow }: { state: MapS
         <button
           key={m.id}
           type="button"
-          aria-label={`${clockText(clockOf(state, m.from))} ${m.title}`}
+          aria-label={`${clockText(clockOf(state, m.from))} ${titleOf(m)}`}
           onMouseDown={(e) => e.preventDefault()}
           onPointerEnter={() => setOver(m)}
           onPointerLeave={() => setOver(null)}
@@ -84,7 +85,7 @@ export function HighlightMarks({ state, moments, moment, onShow }: { state: MapS
       ))}
       {over && (
         <div className={cn(FLOAT, "pointer-events-none absolute bottom-full z-20 mb-1 -translate-x-1/2 px-2 py-1 text-xs whitespace-nowrap")} style={{ left: `clamp(8rem, ${left(over)}%, calc(100% - 8rem))` }}>
-          <span className="text-muted-foreground tabular-nums">{clockText(clockOf(state, over.from))}</span> <span className="font-medium">{over.title}</span>
+          <span className="text-muted-foreground tabular-nums">{clockText(clockOf(state, over.from))}</span> <span className="font-medium">{titleOf(over)}</span>
         </div>
       )}
     </div>

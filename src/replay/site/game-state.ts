@@ -151,6 +151,8 @@ export interface GsPlayer {
   name: string;
   hero_id: number;
   lane: number;
+  /** The order players came to the server in, which is their order within a lane on the game's top bar. */
+  seat: number;
   /** Movement: one sample every GameState.step ticks, the first at sample index `from`. Delta-coded world units. */
   from: number;
   x: number[];

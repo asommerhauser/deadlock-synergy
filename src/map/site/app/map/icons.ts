@@ -3,25 +3,27 @@
 
 export const mapIcon = (name: MapIconName) => `/maps/icons/${name}`;
 
-export type MapIconName =
-  | "camp1.svg"
-  | "camp2.svg"
-  | "camp3.svg"
-  | "vault.svg"
-  | "heavy-crate.svg"
-  | "mid-boss.webp"
-  | "rejuv.webp"
-  | "urn.webp"
-  | "rift.webp"
-  | "guardian.webp"
-  | "walker.webp"
-  | "patron-0.webp"
-  | "patron-1.webp"
-  | "buff-gun.webp"
-  | "buff-casting.webp"
-  | "buff-survival.webp"
-  | "buff-movement.webp"
-  | "soul.webp";
+export const MAP_ICONS = [
+  "camp1.svg",
+  "camp2.svg",
+  "camp3.svg",
+  "vault.svg",
+  "heavy-crate.svg",
+  "mid-boss.webp",
+  "rejuv.webp",
+  "urn.webp",
+  "rift.webp",
+  "guardian.webp",
+  "walker.webp",
+  "patron-0.webp",
+  "patron-1.webp",
+  "buff-gun.webp",
+  "buff-casting.webp",
+  "buff-survival.webp",
+  "buff-movement.webp",
+  "soul.webp",
+] as const;
+export type MapIconName = (typeof MAP_ICONS)[number];
 
 /** The bridge buffs, by the game's own name. */
 export const BUFFS: Record<string, { name: string; icon: MapIconName }> = {

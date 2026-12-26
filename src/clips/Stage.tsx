@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { errorText, jobText, library, useLibrary, type Open } from "../app/library";
+import { useViews } from "../app/recording";
 import { DeckMap } from "../map/DeckMap";
 import { Deck, useDeck } from "../workspace/deck";
-import { cx, dragAlong, Playhead, Video } from "../workspace/parts";
+import { cx, dragAlong, Freezes, PauseMarks, Playhead, stretchColour, stretchText, Video } from "../workspace/parts";
 import { Work } from "../workspace/work";
-import { momentOf, type Found } from "./store";
+import { clips, momentOf, type Found } from "./store";
 import { Button } from "./ui";
 
 // A clip playing outside the workspace: beside the lists of clips, and in a presentation. It has a clock of its own with
@@ -32,6 +33,7 @@ export function useShowing(clip: Found | undefined, set: (deck: Deck) => void, p
         if (!here) return;
         const { match } = open;
         const deck = new Deck(match, new Work(match, open.deck?.work.toSave() ?? [], () => {}), momentOf(match, clip));
+        deck.patient = true;
         set(deck);
         const first = deck.edit.find((s) => s.on);
         if (first) deck.seek(first.from);
@@ -48,17 +50,21 @@ export function useShowing(clip: Found | undefined, set: (deck: Deck) => void, p
     // Its title and tags can change while it plays.
   }, [key, ready, slide]);
   const deck = on?.deck;
+  if (deck) deck.dress(clips.sidesOf(on.clip.file), clips.logosOf(on.clip.file), clips.data.names, clips.eventOf(on.clip.file), clips.eventLogo(on.clip.file));
   useEffect(() => {
     if (!deck) return;
     // Starting the clock doesn't stop what is set to play; stopping it does.
     return deck.start();
   }, [deck]);
+  useViews(deck, on?.clip.file, true);
   return { on, error };
 }
 
 export function Picture({ deck, zoom, buttons }: { deck: Deck; zoom: number; buttons?: boolean }) {
   useDeck(deck);
-  return deck.hasVideo ? <Video deck={deck} show="program" /> : <DeckMap key={deck.match.id ?? ""} deck={deck} zoom={zoom} buttons={buttons} />;
+  // Not the map until then: it would look as if there were no recording.
+  if (deck.loading && !deck.showsVideo) return <p className="grid size-full place-content-center">Loading the recording</p>;
+  return deck.showsVideo ? <Video deck={deck} show="program" /> : <DeckMap key={deck.match.id ?? ""} deck={deck} zoom={deck.mapUp ? 1 : zoom} buttons={buttons} />;
 }
 
 /** Why there is nothing to play, and what to do about it. */
@@ -78,15 +84,18 @@ export function NotReady({ clip, error }: { clip: Found; error: string }) {
   );
 }
 
-/** The clip as a bar to drag along: a colour per view, what was dropped in grey. */
+/** The clip as a bar to drag along: a colour per view, what was dropped in grey, and the speed of what is slowed. */
 export function Scrub({ deck, className }: { deck: Deck; className?: string }) {
   useDeck(deck);
+  const bar = useRef<HTMLDivElement>(null);
   return (
-    <div className={cx("relative cursor-pointer touch-none select-none", className)} onPointerDown={(e) => dragAlong(e, (f) => deck.seek(f * deck.length))}>
+    <div ref={bar} className={cx("relative cursor-pointer touch-none select-none", className)} onPointerDown={(e) => dragAlong(e, (f) => deck.seekTo(f))}>
       {deck.edit.map((s, i) => (
-        <span key={i} className="absolute inset-y-1/4 rounded-[3px]" style={{ left: `${(s.from / deck.length) * 100}%`, width: `calc(${((s.to - s.from) / deck.length) * 100}% - 2px)`, background: s.on ? deck.colours[s.view] : "#ffffff26" }} />
+        <span key={i} className="absolute inset-y-1/4 flex items-center overflow-hidden rounded-[3px] px-1 text-[10px] leading-none font-semibold text-black" style={{ left: `${deck.share(s.from) * 100}%`, width: `calc(${(deck.share(s.to) - deck.share(s.from)) * 100}% - 2px)`, background: !s.on ? "#ffffff26" : stretchColour(deck, s), ...(s.on && s.empty && { boxShadow: "inset 0 0 0 1px #ffffff40" }) }}>{s.on && stretchText(s)}</span>
       ))}
-      <Playhead deck={deck} of={(_, n) => n / deck.length} className="inset-y-0 -ml-0.5 w-1 rounded-full bg-white shadow-[0_0_0_2px_#000]" />
+      <PauseMarks deck={deck} />
+      <Freezes deck={deck} of={bar} className="inset-y-1/4" fixed />
+      <Playhead deck={deck} of={() => deck.spot} className="inset-y-0 z-20 -ml-0.5 w-1 rounded-full bg-white shadow-[0_0_0_2px_#000]" />
     </div>
   );
 }

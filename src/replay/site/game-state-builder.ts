@@ -235,6 +235,8 @@ interface PlayerRec {
   hero: number;
   lane: number;
   slot: number;
+  /** Entity index of their controller. */
+  seat: number;
   from: number;
   x: number[];
   y: number[];
@@ -910,11 +912,12 @@ export class GameStateBuilder {
     if (!p) {
       const stats = {} as Record<GsStat, number[]>;
       for (const s of GS_STATS) stats[s] = new Array<number>(this.seconds).fill(0);
-      p = { key, team, account, name: "", hero: 0, lane: 0, slot, from: this.moves, x: [], y: [], z: [], yaw: [], stats, dead: [], alive: true, pawn: -1, seen: [], denied: null, lastHits: null, worth: null, kills: null, bounties: [], rewards: [], gains: [], items: [], skills: [], imbues: [], at: null };
+      p = { key, team, account, name: "", hero: 0, lane: 0, slot, seat: c.index, from: this.moves, x: [], y: [], z: [], yaw: [], stats, dead: [], alive: true, pawn: -1, seen: [], denied: null, lastHits: null, worth: null, kills: null, bounties: [], rewards: [], gains: [], items: [], skills: [], imbues: [], at: null };
       this.players.set(key, p);
     }
     p.team = team;
     p.slot = slot;
+    p.seat = c.index;
     const name = c.state.get("m_iszPlayerName");
     if (typeof name === "string" && name) p.name = name;
     const hero = num(c.state.get("m_nHeroID"));
@@ -1131,7 +1134,7 @@ export class GameStateBuilder {
     const outPlayers: GsPlayer[] = players.map((p) => {
       const stats = {} as Record<GsStat, number[]>;
       for (const s of GS_STATS) stats[s] = delta(p.stats[s]);
-      return { team: p.team, account_id: p.account, name: p.name, hero_id: p.hero, lane: p.lane, from: p.from, x: delta(p.x), y: delta(p.y), z: delta(p.z), yaw: delta(p.yaw), stats, dead: p.dead, seen: p.seen, gains: p.gains, items: p.items, skills: p.skills, imbues: p.imbues, post: this.post.get(p.key) ?? [] };
+      return { team: p.team, account_id: p.account, name: p.name, hero_id: p.hero, lane: p.lane, seat: p.seat, from: p.from, x: delta(p.x), y: delta(p.y), z: delta(p.z), yaw: delta(p.yaw), stats, dead: p.dead, seen: p.seen, gains: p.gains, items: p.items, skills: p.skills, imbues: p.imbues, post: this.post.get(p.key) ?? [] };
     });
 
     // Camps: the game's timer slots, each with the creeps that stand nearest it.

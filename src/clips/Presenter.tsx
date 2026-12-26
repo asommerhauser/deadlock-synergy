@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { setFullscreen } from "../app/backend";
 import { library, useLibrary } from "../app/library";
+import { mute } from "../player/sound";
 import { SPEEDS, useDeck, type Deck } from "../workspace/deck";
+import { overlay, useOverlay } from "../workspace/overlay";
 import { Build, Cast, Pill, theatre } from "../workspace/looks/Theatre";
 import { clipTime, cx, Live } from "../workspace/parts";
+import { BoardView } from "../sequence/BoardView";
 import { NotReady, Picture, Scrub, useShowing, type Showing } from "./Stage";
-import { clips, momentOf, useClips, type Slide } from "./store";
+import { boardName, clips, momentOf, QUEUE, useClips, type Slide } from "./store";
 
 // A presentation on screen: one slide at a time, full screen, with everything a keyboard or a clicker needs to go
 // through it. Nothing done here changes the clips.
@@ -19,7 +22,7 @@ export function Presenter() {
   const [full, setFull] = useState(true);
   const [list, setList] = useState(false);
   const [notes, setNotes] = useState(false);
-  const [onward, setOnward] = useState(false);
+  const [onward, setOnward] = useState(p?.id === QUEUE);
   const [close, setClose] = useState(true);
   const [rate, setRate] = useState(1);
   const [idle, setIdle] = useState(false);
@@ -43,8 +46,8 @@ export function Presenter() {
   const deck = showing?.deck;
 
   // The next slide's game is opened ahead, so going on doesn't wait.
-  const next = slides[at + 1]?.clip;
-  const nextFile = next ? clips.find(next)?.file : undefined;
+  const next = slides[at + 1];
+  const nextFile = next && clips.fileOf(next);
   useEffect(() => {
     if (showing && nextFile && library.ready(nextFile)) void library.game(nextFile).catch(() => undefined);
   }, [showing, nextFile]);
@@ -76,7 +79,15 @@ export function Presenter() {
   }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      // A list that is open has the keys, Esc too.
+      if (e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest("[role=dialog]")) return;
+      const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
+      if (e.altKey) {
+        // As in the workspace: Alt is for the small window, and by itself does nothing.
+        if (e.key === "Alt" || digit) e.preventDefault();
+        if (digit && !e.repeat) deck?.altPick(deck.ranked[Number(digit) - 1], e.shiftKey);
+        return;
+      }
       const k = e.key.toLowerCase();
       const does: Record<string, () => void> = {
         arrowright: () => go(at + 1), pagedown: () => go(at + 1), enter: () => go(at + 1),
@@ -84,11 +95,13 @@ export function Presenter() {
         home: () => go(0), end: () => go(slides.length - 1),
         " ": () => (deck ? !e.repeat && deck.toggle() : go(at + 1)),
         ",": () => deck?.nudge(-6), ".": () => deck?.nudge(6),
+        u: () => !e.repeat && mute.flip(),
+        t: () => !e.repeat && overlay.flip("bar"), w: () => !e.repeat && overlay.flip("mark"), b: () => !e.repeat && (e.shiftKey ? deck?.flipMap() : overlay.flip("map")),
         r: restart, j: () => faster(-1), l: () => faster(1),
         m: () => setList((v) => !v), n: () => setNotes((v) => !v), z: () => setClose((v) => !v), f: () => setFull((v) => !v),
         escape: () => (list ? setList(false) : leave()),
       };
-      const act = does[k] ?? (/^[1-9]$/.test(k) ? () => deck?.pick(Number(k) - 1) : null);
+      const act = does[k] ?? (e.shiftKey && digit ? () => !e.repeat && deck?.beside(deck.ranked[Number(digit) - 1]) : null) ?? (/^[1-9]$/.test(k) ? () => deck?.pick(deck.ranked[Number(k) - 1]) : null);
       if (!act) return;
       e.preventDefault();
       act();
@@ -109,23 +122,23 @@ export function Presenter() {
   const said = notes && clip ? slide.notes || noteOf(showing) : "";
   return (
     <div className={cx("relative h-screen overflow-hidden bg-black text-[14px] text-white", away && "cursor-none")} style={{ ...theatre.vars, fontFamily: theatre.font }} onPointerMove={wake} onPointerDown={wake}>
-      {!clip && <TextSlide slide={slide} />}
+      {slide.board ? <BoardView file={slide.board} page={slide.page} className="absolute inset-0 size-full object-contain" /> : !clip && <TextSlide slide={slide} />}
       {clip && (
         <div className="absolute inset-0" onClick={() => (list ? setList(false) : deck?.toggle())}>
           {deck && !error ? <Picture deck={deck} zoom={close ? 1.6 : 1} buttons={false} /> : <NotReady clip={clip} error={error} />}
         </div>
       )}
       {clip && (
-        <header className="pointer-events-none absolute inset-x-0 top-0 bg-linear-to-b from-black/85 to-transparent px-8 pt-6 pb-20">
+        <Heading deck={deck} away={away && !said}>
           <h1 className="max-w-[60vw] text-[34px] leading-10 font-semibold text-balance">{slide.title || clips.titleOf(clip)}</h1>
-          <p className="mt-1 text-[17px] text-(--dim)">{clips.gameName(clip.file)}, {deck ? <Live deck={deck} text={() => deck.clock()} /> : clip.at}</p>
+          <p className="mt-1 max-w-[60vw] text-[17px] text-(--dim)">{clips.gameName(clip.file)} at {deck ? <Live deck={deck} text={() => deck.clock()} /> : clip.at}{clips.gameWhere(clip.file) && `, ${clips.gameWhere(clip.file)}`}</p>
           {said && <p className="mt-4 max-w-xl rounded-lg bg-black/70 px-4 py-3 text-[17px] leading-6 whitespace-pre-wrap">{said}</p>}
-        </header>
+        </Heading>
       )}
 
       <footer className={cx("absolute inset-x-0 bottom-0 bg-linear-to-t from-black via-black/75 to-transparent px-6 pt-24 pb-5", fade, "pointer-events-none")}>
         <div inert={away} className={away ? "" : "pointer-events-auto"}>
-          {deck && <div className="mb-3 flex items-end gap-5"><Cast deck={deck} /><Items deck={deck} /></div>}
+          {deck && <div className="mb-3 flex items-end gap-5"><Cast deck={deck} muteKey="U" /><Items deck={deck} /></div>}
           {deck && <Scrub deck={deck} className="mb-3 h-8" />}
           <div className="flex flex-wrap items-center gap-2">
             <Pill onClick={() => go(at - 1)} title="Previous slide (Left)">Back</Pill>
@@ -152,7 +165,7 @@ export function Presenter() {
               <li key={s.id}>
                 <button aria-current={i === at} ref={(el) => { if (list && i === at) el?.scrollIntoView({ block: "nearest" }); }} onClick={() => { go(i); setList(false); }} className={cx("flex w-full gap-3 rounded-xl px-3 py-2 text-left", i === at ? "bg-white text-black" : "hover:bg-white/10")}>
                   <span className="w-6 text-right tabular-nums opacity-60">{i + 1}</span>
-                  <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{s.title || (f ? clips.titleOf(f) : "Text")}</b>{f && <span className="block truncate opacity-60">{clips.gameName(f.file)}, {f.at}</span>}</span>
+                  <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{s.title || (f ? clips.titleOf(f) : s.board ? boardName(s) : "Text")}</b>{f && <span className="block truncate opacity-60" title={clips.placeOf(f)}>{clips.placeOf(f)}</span>}</span>
                 </button>
               </li>
             );
@@ -162,6 +175,22 @@ export function Presenter() {
     </div>
   );
 }
+
+/** The clip's title. With the teams' names over the video it is under them, and leaves with the controls. */
+function Heading({ deck, away, children }: { deck: Deck | undefined; away: boolean; children: ReactNode }) {
+  const { bar } = useOverlay();
+  // Told of the deck's changes only when there is one.
+  useSyncExternalStore(deck?.subscribe ?? NEVER, () => deck?.snapshot());
+  const under = bar && !!deck?.showsVideo && !deck.grid && deck.fills;
+  return (
+    <header className={cx("pointer-events-none absolute inset-x-0 px-8 transition-opacity duration-300 motion-reduce:transition-none", under ? "pt-3 [text-shadow:0_1px_6px_#000]" : "top-0 bg-linear-to-b from-black/85 to-transparent pt-6 pb-20", under && away && "opacity-0")}
+      // The names end 17% down the video, which is 16:9 in the middle of the screen.
+      style={under ? { top: "calc(50vh - 0.33 * min(100vh, 56.25vw))" } : undefined}>
+      {children}
+    </header>
+  );
+}
+const NEVER = () => () => undefined;
 
 const noteOf = (on: Showing | null) => (on ? (on.open.deck?.work.note(momentOf(on.open.match, on.clip)) ?? "") : "");
 

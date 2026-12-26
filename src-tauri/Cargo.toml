@@ -26,7 +26,9 @@ percent-encoding = "2"
 zstd = "0.13"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem"] }
+windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Security", "Win32_System_Com_StructuredStorage", "Win32_System_Performance", "Win32_System_Variant"] }
+windows-core = "0.62"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Power", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 # Unpacks replays, far too slow without.
 [profile.dev.package.zstd-sys]

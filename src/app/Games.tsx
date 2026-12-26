@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { HeroAsset } from "../replay/to-match";
+import { clips, useClips } from "../clips/store";
 import { cx, thousands } from "../workspace/parts";
 import { assets, findPlayers, playerMatches, type HistoryMatch, type Replay, type SteamPlayer } from "./backend";
 import { PlayDemo } from "./Bar";
+import { loading } from "./Cover";
 import { Teams } from "./Teams";
 import { errorText, jobText, library, megabytes, useLibrary } from "./library";
 
@@ -174,7 +176,7 @@ function History({ id }: { id: number }) {
     return () => void (here = false);
   }, [id]);
   if (error) return <p className="px-5 py-2 text-[#ff9c8c]">{error}</p>;
-  if (!list) return <p className="px-5 py-2 text-[#8d9298]">Loading matches</p>;
+  if (!list) return <p {...loading} className="px-5 py-2 text-[#8d9298]">Loading matches</p>;
   if (!list.length) return <p className="px-5 py-2 text-[#8d9298]">The Deadlock API has no matches of this player.</p>;
   return (
     <>
@@ -189,7 +191,7 @@ function History({ id }: { id: number }) {
               <span className="block truncate text-[#8d9298] tabular-nums">{day.format(m.start_time * 1000)}, {Math.round(m.match_duration_s / 60)} min</span>
             </span>
             <span className="text-right tabular-nums"><span className="block">{m.player_kills} / {m.player_deaths} / {m.player_assists}</span><span className="block text-[#8d9298]">{thousands(m.net_worth)}</span></span>
-            <span className="w-24 text-right"><Button disabled={!!job} onClick={() => void library.get(m.match_id)}>{library.has(`${m.match_id}.dem`) ? "Open" : "Download"}</Button></span>
+            <span className="w-24 text-right"><Button disabled={!!job} onClick={() => { clips.learn(`${m.match_id}.dem`, { at: m.start_time * 1000 }); void library.get(m.match_id); }}>{library.has(`${m.match_id}.dem`) ? "Open" : "Download"}</Button></span>
           </div>
         );
       })}
@@ -198,14 +200,20 @@ function History({ id }: { id: number }) {
   );
 }
 
+/** When a replay's game was played, or when the file got here while that isn't known. */
+const when = (r: Replay) => clips.playedAt(r.file) ?? r.modified;
+
 function Folder() {
   const { replays } = useLibrary();
+  useClips();
+  // The newest game first, so a series is together and in order.
+  const list = replays && [...replays].sort((a, b) => when(b) - when(a));
   return (
     <section className="flex min-h-0 flex-col bg-[#1e2022]">
       <h2 className="px-5 pt-5 pb-2 text-[17px] font-semibold">In your replays folder</h2>
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-        {replays?.map((r) => <FolderRow key={r.file} r={r} />)}
-        {!replays && <p className="px-5 py-2 text-[#8d9298]">Looking in the folder</p>}
+        {list?.map((r) => <FolderRow key={r.file} r={r} />)}
+        {!replays && <p {...loading} className="px-5 py-2 text-[#8d9298]">Looking in the folder</p>}
         {replays?.length === 0 && <p className="px-5 py-2 text-[#8d9298]">No replays yet. Download one by its match ID, or from a player's matches.</p>}
       </div>
     </section>
@@ -214,11 +222,17 @@ function Folder() {
 
 function FolderRow({ r }: { r: Replay }) {
   const { job } = useLibrary();
+  useClips();
+  const name = clips.gameName(r.file);
+  const played = clips.playedAt(r.file);
+  // The file's own name, where the game is called by its teams.
+  const id = clips.data.sides[r.file]?.some(Boolean) && r.file.replace(/\.dem$/i, "");
+  const more = [clips.gameEvent(r.file), played === null ? `downloaded ${day.format(r.modified)}` : day.format(played), id, megabytes(r.size), !r.parsed && "not read yet"].filter(Boolean).join(", ");
   return (
     <div className="flex items-center gap-3 px-5 py-1.5 hover:bg-white/5">
       <span className="min-w-0 flex-1">
-        <b className="block truncate font-semibold tabular-nums">{r.file.replace(/\.dem$/i, "")}</b>
-        <span className="block truncate text-[#8d9298] tabular-nums">{day.format(r.modified)}, {megabytes(r.size)}{r.parsed ? "" : ", not read yet"}</span>
+        <b className="block truncate font-semibold tabular-nums" title={name}>{name}</b>
+        <span className="block truncate text-[#8d9298] tabular-nums" title={more}>{more}</span>
       </span>
       <PlayDemo file={r.file} className="text-[12px] text-[#8d9298]" />
       <span className="w-16 text-right"><Button disabled={!!job} onClick={() => void library.read(r.file)}>{r.parsed ? "Open" : "Read"}</Button></span>

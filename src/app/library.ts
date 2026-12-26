@@ -1,10 +1,17 @@
 import { useSyncExternalStore } from "react";
 import type { Answer, Ask } from "../replay/worker";
-import { clips, momentOf, stampOf, type Found } from "../clips/store";
+import { clips, keyOf, momentOf, type Found } from "../clips/store";
+import { index } from "../library/index";
+import { addEnding } from "../replay/ending";
+import { addOpening } from "../replay/opening";
+import { ownMoments } from "../replay/own";
 import { Deck } from "../workspace/deck";
 import type { Match } from "../workspace/match";
 import { Work } from "../workspace/work";
-import { assets, cancelDownload, downloadReplay, gamesWithoutReplay, listReplays, loadParsed, loadWork, replayUrl, saveParsed, type Downloaded, type Replay } from "./backend";
+import { addTails } from "./tails";
+import { assets, cancelDownload, downloadReplay, gamesWithoutReplay, listReplays, loadParsed, loadWork, matchStarted, replayUrl, saveParsed, type Downloaded, type Replay } from "./backend";
+import { gameOfSeries, playedIn, whoPlayed } from "./site";
+import { shrunk } from "./picture";
 import { saveNow, saveSoon } from "./saver";
 
 // The replays, and the one job at a time that brings a game in: download, read, save, open. It lives outside the
@@ -26,6 +33,8 @@ export interface Open {
 
 /** Matches kept open at once. An older one is opened again from what was saved of it. */
 const OPEN = 3;
+/** How old the site's names for the open match can get, in ms. */
+const ASK_AGAIN = 60_000;
 
 export const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
@@ -35,7 +44,7 @@ class Library {
   /** How the last job went. `file`: one that is ready but wasn't put in front of whatever was on screen. */
   note: { text: string; bad: boolean; file?: string } | null = null;
   open: Open | null = null;
-  screen: "games" | "clips" | "present" | "workspace" = "games";
+  screen: "games" | "library" | "clips" | "present" | "film" | "workspace" = "games";
   /** The game of the clip on the clips screen: its notes can be typed in there, so it isn't let go. */
   looking: Open | null = null;
   /** Games that were read but whose replay is gone. */
@@ -120,22 +129,99 @@ class Library {
     });
   }
 
-  private finding = false;
-  /** Lists the moments of the games already read that aren't listed yet, one at a time. */
-  async findMoments() {
-    if (this.finding) return;
-    this.finding = true;
-    await clips.load();
-    const read = (this.replays ?? []).filter((r) => r.parsed && !clips.knows(r.file, stampOf(r))).map((r) => ({ file: r.file, stamp: stampOf(r) }));
-    const gone = this.gone.filter((file) => !clips.knowsGone(file)).map((file) => ({ file, stamp: stampOf({ size: 0, modified: 0 }) }));
-    for (const { file, stamp } of [...read, ...gone]) {
-      const match = await loadParsed(file).catch(() => null);
-      if (match) clips.learn(file, stamp, match);
-    }
-    this.finding = false;
+  /** Reads games from the folder without opening them. One that can't be read doesn't keep the others from it; Stop does. */
+  async readAll(files: string[]) {
+    await this.run({ name: files[0]!, step: "opening", done: 0, total: null }, async () => {
+      const failed: string[] = [];
+      for (const file of files) {
+        if (this.ready(file)) continue;
+        this.stopped = false;
+        await this.game(file, (to) => this.update(to)).catch((e: unknown) => {
+          if (this.stopped) throw e;
+          failed.push(errorText(e));
+        });
+      }
+      if (failed.length) throw new Error(failed.length === 1 ? failed[0] : `${failed.length} games couldn't be read. The first: ${failed[0]}`);
+    });
   }
 
+  /** Matches the site has said the teams of, or that it has none, and when. */
+  private asked = new Map<number, number>();
+  private naming = false;
+  /**
+   * Names the sides of team games in the folder and the tournament they were in, gets their logos, and says when each
+   * game was played and which game of its series it was, where nobody has. Not signed in or no connection: tried again
+   * when the folder is next looked at.
+   */
+  async nameTeams() {
+    if (this.naming) return;
+    this.naming = true;
+    try {
+      // Before it is loaded, a name would be lost.
+      await clips.load();
+      let site = true;
+      for (const { file } of this.replays ?? []) {
+        const sides = clips.data.sides[file];
+        // The open one's players may have been given other names since.
+        if (file !== this.open?.file && sides?.[0] && sides[1] && clips.logosOf(file).every(Boolean) && clips.eventLogo(file) && clips.playedAt(file) !== null) continue;
+        // Without the site the rest are still dated.
+        site = await this.nameGame(file, site).then(() => site, () => false);
+      }
+    } catch {
+      // The files' own names do until then.
+    } finally {
+      this.naming = false;
+    }
+  }
+  /** Matches deadlock-api was asked the day of. */
+  private dated = new Set<number>();
+  /**
+   * Asks the site who played a game and when, once each time the app runs. The open one again after a while, for a
+   * name changed there. `site`: false to only ask deadlock-api for the day, which needs no sign-in.
+   */
+  private async nameGame(file: string, site = true) {
+    const id = Number(/^(\d+)(?:_\w+)?\.dem$/i.exec(file)?.[1]);
+    const last = this.asked.get(id);
+    if (!id || (last !== undefined && (file !== this.open?.file || Date.now() - last < ASK_AGAIN))) return;
+    let failed: unknown;
+    const who = site ? await whoPlayed(id).catch((e: unknown) => void (failed = e ?? "The site didn't answer.")) : undefined;
+    // The site has private lobbies too. deadlock-api has the rest, and is asked once.
+    if (clips.playedAt(file) === null) {
+      let at = who?.started_at ? Date.parse(who.started_at) : null;
+      if (!at && !this.dated.has(id)) {
+        at = await matchStarted(id).catch(() => null);
+        this.dated.add(id);
+      }
+      clips.learn(file, { at });
+    }
+    if (failed) throw failed;
+    if (!who) return;
+    const { teams, names } = who;
+    const [a, b] = teams;
+    clips.namePlayers(names);
+    if (a || b) clips.nameSides(file, [a?.name ?? "", b?.name ?? ""], true);
+    for (const t of teams) {
+      // One picked by hand stays, and one that can't be read is done without.
+      if (t?.image && !clips.logo(t.name)) await shrunk(t.image).then((url) => clips.setLogo(t.name, url), () => undefined);
+    }
+    // After the teams, which are shown even when these fail.
+    clips.learn(file, { game: await gameOfSeries(id, who.ids).catch(() => null) });
+    const event = await playedIn(id);
+    if (event) {
+      clips.setEvent(file, event.name, event.stage);
+      if (event.image) await shrunk(event.image).then((url) => clips.setEventLogo(event.name, url), () => undefined);
+    }
+    this.asked.set(id, Date.now());
+  }
+
+  private names = new Map<string, Promise<void>>();
+  /** Once the site has said who played a game that was opened, or can't be asked. */
+  named = (file: string) => this.names.get(file) ?? Promise.resolve();
+
+  /** The user stopped the job. */
+  private stopped = false;
   cancel() {
+    this.stopped = true;
     this.stop?.();
   }
 
@@ -187,6 +273,8 @@ class Library {
     }
     this.opened.delete(key);
     this.opened.set(key, open);
+    // Not waited for. Without an answer, the names from before or from the game do.
+    this.names.set(file, this.nameGame(file).catch(() => undefined));
     for (const [k, o] of this.opened) {
       if (this.opened.size <= OPEN) break;
       if (o !== this.open && o !== this.looking && o !== open) this.opened.delete(k);
@@ -207,10 +295,21 @@ class Library {
       await this.refresh();
     }
     await clips.load();
-    if (stamp) clips.learn(file, stampOf(stamp), match);
+    match.own = ownMoments(match);
+    addOpening(match);
+    addEnding(match);
+    // What was just cut or noted counts there.
+    await saveNow(this.unsaved);
+    await addTails(match, file);
+    void index.learn(file, this.has(file), match);
+    clips.follow(file, match);
+    clips.addMade(file, match);
+    clips.extend(file, match);
     // Fetched ahead, so a purchase or a switch of player shows its pictures at once.
     for (const url of [...Object.values(match.items).map((i) => i.image), ...match.players.map((p) => p.portrait)]) if (url) new Image().src = url;
-    return { file, match, deck: match.moments.length ? new Deck(match, await this.workOn(file, match, times)) : null };
+    // The largest that wasn't discarded.
+    const start = match.moments.filter((m) => !clips.isDiscarded(keyOf(file, m))).sort((a, b) => b.size - a.size || b.people.length - a.people.length)[0];
+    return { file, match, deck: match.moments.length ? new Deck(match, await this.workOn(file, match, times), start) : null };
   }
 
   /** The notes and cuts made on a match before, saved again as they change. */

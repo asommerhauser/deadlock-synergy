@@ -3,6 +3,7 @@ import type { HeroAsset } from "../replay/to-match";
 import { clips } from "../clips/store";
 import { cx } from "../workspace/parts";
 import { assets } from "./backend";
+import { loading } from "./Cover";
 import { Button, day } from "./Games";
 import { errorText, library, useLibrary } from "./library";
 import { forget, replayThere, signIn, topTeams, tournamentGames, type SiteError, type Team, type TeamTournament, type TournamentGame } from "./site";
@@ -52,7 +53,7 @@ export function Teams() {
         {error.sign_in ? <Button strong disabled={signing} onClick={() => void enter()}>Sign in with Discord</Button> : <Button onClick={again}>Try again</Button>}
       </div>
     );
-  if (!teams) return <p className="px-5 py-2 text-[#8d9298]">Loading teams</p>;
+  if (!teams) return <p {...loading} className="px-5 py-2 text-[#8d9298]">Loading teams</p>;
   if (!teams.length) return <p className="px-5 py-2 text-[#8d9298]">The site has no teams yet.</p>;
   return (
     <>
@@ -89,7 +90,7 @@ function TeamGames({ id, name, failed }: { id: number; name: string; failed: (e:
     assets().then((a) => here && setHeroes(new Map(a.heroes.map((h) => [h.id, h]))), () => {});
     return () => void (here = false);
   }, [id]);
-  if (!list) return <p className="px-5 py-2 text-[#8d9298]">Loading tournament games</p>;
+  if (!list) return <p {...loading} className="px-5 py-2 text-[#8d9298]">Loading tournament games</p>;
   if (!list.length) return <p className="px-5 py-2 text-[#8d9298]">This team has no tournament games on the site.</p>;
   return list.map((t) => (
     <section key={t.id}>
@@ -102,16 +103,18 @@ function TeamGames({ id, name, failed }: { id: number; name: string; failed: (e:
 function GameRow({ g, team, heroes }: { g: TournamentGame; team: string; heroes: Map<number, HeroAsset> }) {
   const { job } = useLibrary();
   const [there, setThere] = useState<boolean | null>(null);
+  const [asked, setAsked] = useState(false);
   const mine = library.has(`${g.matchId}.dem`);
   useEffect(() => {
     let here = true;
-    if (!mine) void replayThere(g.matchId).then((t) => here && setThere(t));
+    if (!mine) void replayThere(g.matchId).then((t) => here && (setThere(t), setAsked(true)));
     return () => void (here = false);
   }, [g.matchId, !mine]);
   const get = () => {
     // The game's clips are then listed under both teams.
     const other = g.opponent?.name ?? "";
     clips.nameSides(`${g.matchId}.dem`, g.side ? [other, team] : [team, other], true);
+    clips.learn(`${g.matchId}.dem`, { at: g.startedAt });
     void library.get(g.matchId);
   };
   return (
@@ -127,7 +130,7 @@ function GameRow({ g, team, heroes }: { g: TournamentGame; team: string; heroes:
           return <span key={i} title={hero?.name} className="size-6 overflow-hidden rounded-[2px] bg-white/10">{hero?.images.icon_image_small_webp && <img src={hero.images.icon_image_small_webp} alt={hero.name} className="size-full object-cover" />}</span>;
         })}
       </span>
-      <span className="w-24 text-right">
+      <span className="w-24 text-right" {...(there === null && !mine && !asked && loading)}>
         {there === false && !mine
           ? <span className="text-[#8d9298]" title="Valve never made one, or has deleted it. It keeps them for a few weeks.">No replay</span>
           : <Button disabled={!!job} onClick={get}>{mine ? "Open" : "Download"}</Button>}

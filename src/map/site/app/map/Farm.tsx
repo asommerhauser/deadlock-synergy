@@ -3,6 +3,7 @@ import { Map as MapIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cn } from "../../lib/utils";
 import { useApi } from "../api";
+import { Input } from "../components/ui/input";
 import { Empty } from "../Shell";
 import { Segmented } from "../stats/controls";
 import { compact, formatMetric, TEAMS } from "../stats/format";
@@ -46,8 +47,12 @@ const SPANS = [
   { value: "10", label: "10–20", title: "10:00 to 20:00" },
   { value: "20", label: "20+", title: "From 20:00 on" },
   { value: "all", label: "Match", title: "The whole match" },
+  { value: "custom", label: "Custom", title: "From one time to another" },
 ] as const;
 type Span = (typeof SPANS)[number]["value"];
+/** A stretch of the match in clock seconds; a null end runs to the end of it. */
+type Stretch = readonly [from: number, to: number | null];
+const FIXED: Record<"0" | "10" | "20" | "all", Stretch> = { "0": [0, 600], "10": [600, 1200], "20": [1200, null], all: [0, null] };
 /** Advanced stats shown beside a player's farm, when the match is one the site has stats for. */
 const ADVANCED = ["air", "fight_plus", "farm_plus", "lane_plus", "alive_plus", "efficiency"] as const;
 const DOT: Record<FarmKind, { color: string; r: number }> = {
@@ -95,12 +100,20 @@ export function Farm({
   const raw = state.raw;
   const takes = useMemo(() => farmTakes(raw), [raw]);
   const [span, setSpan] = useState<Span>("now");
+  const [custom, setCustom] = useState<Stretch | null>(null);
   const [spots, setSpots] = useState(false);
   const p = state.players[player] ?? state.players[0];
   // A second at a time is plenty, and saves working it all out for every tick that plays.
   const now = Math.ceil(t / raw.tps) * raw.tps;
-  const [from, to] =
-    span === "now" ? [-Infinity, now] : span === "all" ? [-Infinity, Infinity] : [tickAtClock(raw, Number(span) * 60), span === "20" ? Infinity : tickAtClock(raw, (Number(span) + 10) * 60)];
+  const clock = Math.max(0, clockOf(state, t));
+  const stretch: Stretch | null = span === "now" ? null : span === "custom" ? (custom ?? FIXED.all) : FIXED[span];
+  const from = stretch && (stretch[0] || stretch[1] !== null) ? tickAtClock(raw, stretch[0]) : -Infinity;
+  const to = !stretch ? now : stretch[1] === null ? Infinity : tickAtClock(raw, stretch[1]);
+  const pickSpan = (next: Span) => {
+    // The first custom range starts out as the stretch that was shown.
+    if (next === "custom" && !custom) setCustom(stretch ?? [0, Math.floor(clock) || null]);
+    setSpan(next);
+  };
   const farms = useMemo(() => playerFarm(raw, takes, from, to), [raw, takes, from, to]);
   const run = useMemo(() => (raw.troopers ? seerRun(raw, takes) : null), [raw, takes]);
   const seers = useMemo(() => (run ? playerSeer(raw, run, farms, from, to) : []), [raw, run, farms, from, to]);
@@ -117,8 +130,8 @@ export function Farm({
   // The site's own stats for this match, when it has them: a ranked game, or a custom one.
   const isRanked = page?.startsWith("/dashboard/ladder/") ?? false;
   const ranked = useApi<StatRows>(isRanked ? `/ladder/games/${raw.match_id}` : null);
-  const custom = useApi<{ full: StatRows | null }>(page && !isRanked ? `/customs/games/${raw.match_id}` : null);
-  const stats = (ranked.data ?? custom.data?.full)?.players?.find((r) => r.account_id === p?.account_id);
+  const customGame = useApi<{ full: StatRows | null }>(page && !isRanked ? `/customs/games/${raw.match_id}` : null);
+  const stats = (ranked.data ?? customGame.data?.full)?.players?.find((r) => r.account_id === p?.account_id);
 
   if (!raw.troopers || !p) return <Empty icon={MapIcon}>This map was built before farm was recorded. Rebuild it from the Maps page.</Empty>;
 
@@ -128,13 +141,22 @@ export function Farm({
   const team = state.players.filter((q) => q.team === p.team);
   const mine = seers[p.slot] ?? null;
   const whole = mine && team.reduce((n, q) => n + (seers[q.slot]?.total ?? 0), 0);
-  const when = span === "now" ? `to ${clockText(Math.max(0, clockOf(state, t)))}` : span === "all" ? "whole match" : span === "20" ? "from 20:00" : `${span}:00 to ${Number(span) + 10}:00`;
+  const when = !stretch
+    ? `to ${clockText(clock)}`
+    : stretch[1] !== null
+      ? `${clockText(stretch[0])} to ${clockText(stretch[1])}`
+      : stretch[0]
+        ? `from ${clockText(stretch[0])}`
+        : "whole match";
 
   return (
     <div className="@container flex size-full flex-col gap-4 overflow-y-auto bg-muted/20 p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <PlayerPicker state={state} heroes={heroes} picked={p.slot} onPick={onPlayer} />
-        <Segmented<Span> value={span} onChange={setSpan} options={SPANS} size="sm" aria-label="Part of the match" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented<Span> value={span} onChange={pickSpan} options={SPANS} size="sm" aria-label="Part of the match" />
+          {span === "custom" && stretch && <CustomRange value={stretch} onChange={setCustom} />}
+        </div>
       </div>
       <PlayerBuild state={state} player={p} tick={until} run={airs} />
       <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
@@ -181,6 +203,51 @@ export function Farm({
       {rotations && <PlayerRotationsPanel state={state} slot={p.slot} list={rotations} from={from} to={to} when={when} heroes={heroes} onShow={onRotation} />}
       {both && <HeadToHead farm={both} sides={state.sides} />}
     </div>
+  );
+}
+
+/** "12:30", or "12" for whole minutes, in seconds; null when it is no time. */
+function parseClock(text: string): number | null {
+  const m = /^(\d{1,3})(?::([0-5]\d))?$/.exec(text.trim());
+  return m ? Number(m[1]) * 60 + Number(m[2] ?? 0) : null;
+}
+
+function CustomRange({ value: [from, to], onChange }: { value: Stretch; onChange: (v: Stretch) => void }) {
+  return (
+    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <ClockInput key={`from${from}`} label="From" value={from} empty="0:00" onCommit={(v) => (to === null || (v ?? 0) < to) && onChange([v ?? 0, to])} />
+      to
+      <ClockInput key={`to${to}`} label="To" value={to} empty="End" onCommit={(v) => (v === null || v > from) && onChange([from, v])} />
+    </div>
+  );
+}
+
+/** A time on the match clock, taken on Enter or on leaving the box. One that can't be used goes back to what it was; an empty one is null. */
+function ClockInput({ label, value, empty, onCommit }: { label: string; value: number | null; empty: string; onCommit: (v: number | null) => void }) {
+  const shown = value === null ? "" : clockText(value);
+  const [text, setText] = useState(shown);
+  const commit = () => {
+    const v = parseClock(text);
+    setText(shown);
+    if ((v !== null || !text.trim()) && v !== value) onCommit(v);
+  };
+  return (
+    <Input
+      aria-label={label}
+      title="Minutes, or minutes:seconds"
+      placeholder={empty}
+      value={text}
+      maxLength={6}
+      onChange={(e) => setText(e.target.value)}
+      onFocus={(e) => e.target.select()}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        // The arrows move the match everywhere else on the page.
+        e.stopPropagation();
+        if (e.key === "Enter") commit();
+      }}
+      className="h-7 w-16 px-2 text-center text-xs tabular-nums md:text-xs"
+    />
   );
 }
 

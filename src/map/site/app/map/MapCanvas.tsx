@@ -6,7 +6,7 @@ import { GRID, controlField, frontLine, insideOf, paintHeat, rgbOf, type Control
 import { paintShape, touches, type Drawing, type Shape } from "./Draw";
 import { litGround } from "./fog";
 import { BUFFS, iconSet, type MapIconName } from "./icons";
-import { MID_BOSS_OPENS_S, backIn, campAt, clockOf, clockText, countdown, deadAt, frontAt, healthAt, placeAt, spawnerAt, waveAlong, waveAt, type MapPlayer, type MapState } from "./state";
+import { MID_BOSS_OPENS_S, backIn, campAt, clockOf, clockText, countdown, deadAt, frontAt, healthAt, laneTag, lifePart, placeAt, spawnerAt, waveAlong, waveAt, type MapPlayer, type MapState } from "./state";
 
 // The map itself: one canvas drawn every frame from the moment the viewer is on. Everything that stands
 // still is looked up by its lives (when it appeared, when it was taken); players and waves are placed
@@ -85,6 +85,8 @@ export function MapCanvas({
   marks,
   focus,
   onHover,
+  picks,
+  onPick,
   cast,
   home = WHOLE,
   children,
@@ -105,6 +107,9 @@ export function MapCanvas({
   focus: MutableRefObject<number | null>;
   /** The player (slot) under the pointer, or null. */
   onHover: (slot: number | null) => void;
+  /** The players (slots) a click picks. */
+  picks?: ReadonlySet<number>;
+  onPick?: (slot: number) => void;
   /** The players it is about, each with a colour to ring them in (null: none); the rest are dimmed. Without it, nobody is. */
   cast?: ReadonlyMap<number, string | null>;
   /** What it opens on and goes back to: a zoom, and the spot in the middle of it. */
@@ -141,6 +146,8 @@ export function MapCanvas({
     else setTip(null);
   }, [drawing.on]);
   const [tip, setTip] = useState<{ x: number; y: number; lines: string[] } | null>(null);
+  /** The pointer is on a player a click picks. */
+  const [over, setOver] = useState(false);
   const [grabbing, setGrabbing] = useState(false);
 
   // Hero portraits, as they arrive.
@@ -402,6 +409,26 @@ export function MapCanvas({
               ctx.stroke();
             }
           }
+          // Which lane is which, over its waves.
+          for (const l of state.lanes) {
+            const tag = laneTag(l);
+            for (const [px, py] of tag?.spots ?? []) {
+              const x = sx(px), y = sy(py), r = 6.5 * k;
+              ctx.beginPath();
+              ctx.roundRect(x - r, y - r, r * 2, r * 2, 3 * k);
+              ctx.fillStyle = tag!.color;
+              ctx.fill();
+              ctx.lineWidth = 2;
+              ctx.strokeStyle = ink.bg;
+              ctx.stroke();
+              ctx.font = `800 ${Math.round(9.5 * k)}px ${ink.font}`;
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillStyle = "#0b0c0f";
+              ctx.fillText(tag!.letter, x, y + 0.5 * k);
+              out.push({ x, y, r, lines: [`${tag!.name} lane`] });
+            }
+          }
         }
 
         // ---- boxes
@@ -589,6 +616,12 @@ export function MapCanvas({
           const s = Math.max((r * 2) / img.naturalWidth, (r * 2) / img.naturalHeight);
           ctx.drawImage(img, x - (img.naturalWidth * s) / 2, y - (img.naturalHeight * s) / 2, img.naturalWidth * s, img.naturalHeight * s);
         }
+        // What is missing of their health is dark, from the top. Not known of one out of sight.
+        const life = dead || lost !== null ? 1 : lifePart(state, p, t);
+        if (life < 0.999) {
+          ctx.fillStyle = "rgb(11 12 15 / 0.72)";
+          ctx.fillRect(x - r, y - r, r * 2, r * 2 * (1 - life));
+        }
         ctx.restore();
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -615,7 +648,7 @@ export function MapCanvas({
         }
         const under = dead ? (dead.back === null ? "" : countdown((dead.back - t) / tps)) : lost !== null ? clockText(lost) : show.names && named && !aside ? p.name : "";
         if (under) text(under.length > 16 ? `${under.slice(0, 15)}…` : under, x, y + r + 8, dead || lost !== null ? ink.muted : ink.fg, 10, dead ? 600 : 500);
-        out.push({ x, y, r, slot: p.slot, lines: [p.name, heroes.get(p.hero_id)?.name ?? "", lost !== null ? `last seen ${clockText(lost)} ago` : ""] });
+        out.push({ x, y, r, slot: p.slot, lines: [p.name, heroes.get(p.hero_id)?.name ?? "", lost !== null ? `last seen ${clockText(lost)} ago` : life < 0.999 ? `${Math.round(life * 100)}% health` : ""] });
       }
 
       // ---- denies: a struck soul in the denier's colour where the orb was, fading out
@@ -700,6 +733,8 @@ export function MapCanvas({
   }, [state, tick, marks, focus, heroes, sketch]);
 
   const drag = useRef<{ x: number; y: number } | null>(null);
+  /** Where the last press began: a click that ends elsewhere moved the map. */
+  const pressed = useRef({ x: 0, y: 0 });
   /** The fingers on the map, and where a lone one landed while it may still be a tap. */
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const tap = useRef<{ x: number; y: number } | null>(null);
@@ -726,6 +761,22 @@ export function MapCanvas({
       panY: Math.max(-limit, Math.min(limit, now.y - cy - (from.y - cy - v.panY) * f)),
     };
   };
+  /** The player a click there picks: the nearest of those it can, whoever else stands on top of them. */
+  const pickAt = (e: { clientX: number; clientY: number }) => {
+    if (!picks?.size || drawing.on) return null;
+    const rect = canvas.current!.getBoundingClientRect();
+    let best: number | null = null;
+    let bestD = Infinity;
+    for (const hit of hits.current) {
+      if (hit.slot === undefined || !picks.has(hit.slot)) continue;
+      const d = Math.hypot(hit.x - (e.clientX - rect.left), hit.y - (e.clientY - rect.top));
+      if (d <= hit.r + 6 && d < bestD) {
+        bestD = d;
+        best = hit.slot;
+      }
+    }
+    return best;
+  };
   /** Says what is under a point, or within `slack` pixels of it. */
   const pointAt = (e: { clientX: number; clientY: number }, slack: number) => {
     const rect = canvas.current!.getBoundingClientRect();
@@ -740,10 +791,14 @@ export function MapCanvas({
         best = hit;
       }
     }
+    // What a click would do goes before what else is there.
+    const pick = pickAt(e);
+    if (pick !== null) best = hits.current.find((hit) => hit.slot === pick) ?? best;
+    setOver(pick !== null);
     onHover(best?.slot ?? null);
     setTip((old) => {
       if (!best) return null;
-      const lines = best.lines.filter(Boolean);
+      const lines = [...best.lines, pick !== null ? "Click for their view" : ""].filter(Boolean);
       return old && old.x === best.x && old.y === best.y && old.lines.join("|") === lines.join("|") ? old : { x: best.x, y: best.y, lines };
     });
   };
@@ -791,9 +846,10 @@ export function MapCanvas({
     <div ref={wrap} className="relative size-full overflow-hidden">
       <canvas
         ref={canvas}
-        className={`block size-full touch-none ${grabbing ? "cursor-grabbing" : drawing.on ? "cursor-crosshair" : "cursor-grab"}`}
+        className={`block size-full touch-none ${grabbing ? "cursor-grabbing" : drawing.on ? "cursor-crosshair" : over ? "cursor-pointer" : "cursor-grab"}`}
         onContextMenu={(e) => drawing.on && e.preventDefault()}
         onPointerDown={(e) => {
+          pressed.current = { x: e.clientX, y: e.clientY };
           e.currentTarget.setPointerCapture(e.pointerId);
           if (e.pointerType === "touch") {
             // A third finger does nothing.
@@ -891,7 +947,14 @@ export function MapCanvas({
           setTip(null);
           onHover(null);
         }}
-        onDoubleClick={() => !drawing.on && (goHome.current = true)}
+        onClick={(e) => {
+          if (Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > 4) return;
+          const slot = pickAt(e);
+          if (slot === null) return;
+          e.stopPropagation();
+          onPick?.(slot);
+        }}
+        onDoubleClick={(e) => !drawing.on && pickAt(e) === null && (goHome.current = true)}
       />
       {children}
       {/* Fingers zoom by themselves: only the way back to the whole map is left. */}

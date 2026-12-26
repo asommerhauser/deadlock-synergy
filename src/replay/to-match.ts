@@ -71,6 +71,7 @@ export function toMatch(s: GameState, assets: Assets): Match {
     id: s.match_id, tps: s.tps, first: s.first, last: s.last, start_clock: s.start_clock, pauses: s.pauses, bounds: s.bounds, winner: s.winner, sample: SAMPLE,
     players, items,
     moments,
+    own: [],
     towers,
     lead: Array.from({ length: seconds }, (_, t) => players.reduce((n, p) => n + (p.team ? -1 : 1) * (p.souls[t] ?? p.souls.at(-1) ?? 0), 0)),
     deaths: deaths.map((d) => [d.tick, d.slot, d.killer]),

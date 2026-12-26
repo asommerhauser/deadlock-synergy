@@ -1,4 +1,4 @@
-import { GS_STATS, alongPath, clockAt, lifeAt, pathLengths, pointAt, undelta, valueAt, type GameState, type GsCamp, type GsImbue, type GsItem, type GsKind, type GsObject, type GsSkill, type GsSpawner, type GsStat, type GsTeam } from "@dsm/shared";
+import { GS_STATS, LANES, alongPath, clockAt, lifeAt, pathBetween, pathLengths, pointAt, undelta, valueAt, type GameState, type GsCamp, type GsImbue, type GsItem, type GsKind, type GsObject, type GsSkill, type GsSpawner, type GsStat, type GsTeam } from "@dsm/shared";
 import { TEAMS } from "../stats/format";
 import type { GameSide } from "../stats/sides";
 
@@ -153,6 +153,22 @@ export function statAt(s: MapState, p: MapPlayer, stat: GsStat, tick: number) {
   if (!series.length) return 0;
   const i = Math.floor((tick - s.raw.first) / s.raw.tps);
   return series[Math.max(0, Math.min(series.length - 1, i))]!;
+}
+
+/** How much of a player's health is left at a tick, 0 to 1. Full on a map that doesn't say. */
+export function lifePart(s: MapState, p: MapPlayer, tick: number) {
+  const max = statAt(s, p, "max_hp", tick);
+  return max > 0 ? Math.max(0, Math.min(1, statAt(s, p, "hp", tick) / max)) : 1;
+}
+
+/** How far along a lane its tags are, from either end: between the walker and the guardian. */
+const TAG_AT = 0.37;
+/** A lane's colour, the letter for it, and the two spots on the map it is tagged at. Null for one that isn't known. */
+export function laneTag(l: MapLane) {
+  const lane = LANES.find((x) => x.id === l.lane);
+  if (!lane) return null;
+  const spots = [TAG_AT, 1 - TAG_AT].map((f) => pathBetween(l.path, l.lengths, l.length * f, l.length * f)[0]!);
+  return { name: lane.name, color: lane.color, letter: lane.name[0]!, spots };
 }
 
 /** Where a player is at a tick, between their two nearest samples; null before they were first seen. */
